@@ -186,9 +186,15 @@
                 height: 22px;
                 border: 2px solid #fff;
                 border-radius: 50%;
+                background: transparent;
                 box-shadow: 0 0 0 2px rgba(0,0,0,.7), 0 0 9px rgba(255,255,255,.9);
                 transform: translate(-50%, -50%);
                 pointer-events: none;
+            }
+            #controller-cursor.kick-charging {
+                background: conic-gradient(#69d391 var(--kick-charge), transparent var(--kick-charge));
+                outline: 3px solid rgba(105,211,145,.65);
+                outline-offset: 4px;
             }
             #controller-cursor::before,
             #controller-cursor::after {
@@ -261,7 +267,7 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">View shows receiver targets. Hold X, Y, B, or RB; release to throw. Hold longer for a bullet pass.</div>
+                <div id="controller-hint">View shows targets. Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick.</div>
             </details>
         </div>
         <div id="controller-overlay" aria-label="Draggable receiver passing badges"></div>
@@ -342,6 +348,9 @@
             var previousView = false;
             var mouseDown = false;
             var manualMouseHeld = false;
+            var kickCharging = false;
+            var kickStartX = 0;
+            var kickStartY = 0;
             var activeReceiverId = null;
             var receiverPressedAt = 0;
             var bulletCharged = false;
@@ -482,8 +491,8 @@
                 badgesVisible = visible;
                 overlay.classList.toggle("badges-visible", visible);
                 document.getElementById("controller-hint").textContent = visible
-                    ? "Hold X, Y, B, or RB; release to throw. Hold longer for a bullet pass. Drag targets to assign."
-                    : "View shows receiver targets. Hold X, Y, B, or RB; release to throw. Hold longer for a bullet pass.";
+                    ? "Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick. Drag targets to assign."
+                    : "View shows targets. Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick.";
             }
 
             function getButton(pad, index) {
@@ -684,9 +693,32 @@
                 moveCursor(target.x, target.y, true);
             }
 
+            function updateKickCharge(held, rect) {
+                if (held && !kickCharging) {
+                    kickCharging = true;
+                    kickStartX = cursorX;
+                    kickStartY = cursorY;
+                } else if (!held && kickCharging) {
+                    kickCharging = false;
+                    cursor.classList.remove("kick-charging");
+                    cursor.style.removeProperty("--kick-charge");
+                }
+
+                if (kickCharging) {
+                    var maxPull = Math.max(1, Math.min(rect.width, rect.height) * 0.21);
+                    var pull = Math.hypot(cursorX - kickStartX, cursorY - kickStartY);
+                    var charge = Math.min(1, pull / maxPull);
+                    cursor.classList.add("kick-charging");
+                    cursor.style.setProperty("--kick-charge", (charge * 100) + "%");
+                }
+            }
+
             function releaseAll() {
                 releaseKeys();
                 manualMouseHeld = false;
+                kickCharging = false;
+                cursor.classList.remove("kick-charging");
+                cursor.style.removeProperty("--kick-charge");
                 if (activeReceiverId && badges[activeReceiverId]) {
                     badges[activeReceiverId].classList.remove("charging");
                 }
@@ -720,33 +752,44 @@
                 }
 
                 var left = applyDeadzone(getAxis(gamepad, 0), getAxis(gamepad, 1), 0.15);
-                if (dt > 0 && (left.x || left.y)) {
+                var scrambleHeld = getButton(gamepad, 11);
+                if (!scrambleHeld && dt > 0 && (left.x || left.y)) {
                     moveCursor(cursorX + left.x * 700 * sensitivity * dt,
                         cursorY + left.y * 700 * sensitivity * dt, false);
-                } else {
+                } else if (!scrambleHeld) {
                     cursor.style.left = cursorX + "px";
                     cursor.style.top = cursorY + "px";
                 }
 
                 var rightX = getAxis(gamepad, 2);
                 var rightY = getAxis(gamepad, 3);
-                var rightThreshold = 0.25;
-                var rightReleaseThreshold = 0.20;
-                dispatchKey("ArrowLeft", rightX < (heldKeys.ArrowLeft ? -rightReleaseThreshold : -rightThreshold));
-                dispatchKey("ArrowRight", rightX > (heldKeys.ArrowRight ? rightReleaseThreshold : rightThreshold));
-                dispatchKey("ArrowUp", rightY < (heldKeys.ArrowUp ? -rightReleaseThreshold : -rightThreshold));
-                dispatchKey("ArrowDown", rightY > (heldKeys.ArrowDown ? rightReleaseThreshold : rightThreshold));
+                var driveX = Math.abs(rightX) > 0.20 ? rightX : (scrambleHeld ? getAxis(gamepad, 0) : 0);
+                var driveY = Math.abs(rightY) > 0.20 ? rightY : (scrambleHeld ? getAxis(gamepad, 1) : 0);
+                dispatchKey("ArrowLeft", driveX < (heldKeys.ArrowLeft ? -0.20 : -0.25));
+                dispatchKey("ArrowRight", driveX > (heldKeys.ArrowRight ? 0.20 : 0.25));
+                dispatchKey("ArrowUp", driveY < (heldKeys.ArrowUp ? -0.20 : -0.25));
+                dispatchKey("ArrowDown", driveY > (heldKeys.ArrowDown ? 0.20 : 0.25));
 
                 var clickHeld = getButton(gamepad, 0) || getButton(gamepad, 7);
                 manualMouseHeld = clickHeld;
                 if (clickHeld) pressMouse();
                 else if (!activeReceiverId) releaseMouse();
+                updateKickCharge(clickHeld, rect);
 
                 var viewPressed = getButton(gamepad, 8);
                 if (viewPressed && !previousView) setBadgesVisible(!badgesVisible);
                 previousView = viewPressed;
 
                 updateReceiverPass(time, rect);
+                if (!activeReceiverId && !kickCharging && scrambleHeld) {
+                    status.textContent = /xbox|elite/i.test(gamepad.id || "")
+                        ? "Xbox Elite connected · QB scramble"
+                        : "Controller connected · QB scramble";
+                } else if (!activeReceiverId && kickCharging) {
+                    status.textContent = /xbox|elite/i.test(gamepad.id || "")
+                        ? "Xbox Elite connected · pull for kick power, release to kick"
+                        : "Controller connected · pull for kick power, release to kick";
+                }
 
                 requestAnimationFrame(updateController);
             }
