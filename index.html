@@ -359,6 +359,9 @@
                 handoffReleaseNextFrame: false,
                 activeReceiver: null,
                 bulletCharged: false,
+                bulletRightMouseHeld: false,
+                bulletReleaseAt: 0,
+                rtWasPressed: false,
                 focused: true,
                 heldKeys: Object.create(null)
             };
@@ -740,15 +743,33 @@
             }
 
             function throwBulletPass() {
-                if (state.bulletCharged) return;
+                if (state.bulletRightMouseHeld) return;
                 state.bulletCharged = true;
+                state.bulletRightMouseHeld = true;
+                state.bulletReleaseAt = performance.now() + 50;
                 var point = { x: state.cursorX, y: state.cursorY };
                 emitMouse("mousedown", point, 2);
-                emitMouse("mouseup", point, 2);
+            }
+
+            function finishBulletPass(force) {
+                if (!state.bulletRightMouseHeld ||
+                    (!force && performance.now() < state.bulletReleaseAt)) return;
+                state.bulletRightMouseHeld = false;
+                state.bulletReleaseAt = 0;
+                emitMouse("mouseup", { x: state.cursorX, y: state.cursorY }, 2);
                 releaseMouse();
             }
 
+            function updateBulletTrigger() {
+                var pressed = getButton(state.gamepad, 7);
+                if (pressed && !state.rtWasPressed && state.mouseDown && hasActiveBall()) {
+                    throwBulletPass();
+                }
+                state.rtWasPressed = pressed;
+            }
+
             function updateReceiverPass(rect) {
+                if (state.bulletRightMouseHeld) return;
                 if (state.handoffHeld || state.handoffClickPending || state.handoffReleaseNextFrame) return;
 
                 var active = receivers.find(function(receiver) {
@@ -767,9 +788,6 @@
 
                     var target = receiverPoint(active, rect);
                     moveCursor(target.x, target.y, false);
-                    if (!state.bulletCharged && getButton(state.gamepad, 7)) {
-                        throwBulletPass();
-                    }
                     status.textContent = state.bulletCharged
                         ? "Bullet pass thrown · release " + active.id
                         : "Hold " + active.id + " · release to lob";
@@ -824,6 +842,8 @@
                 state.handoffClickPending = false;
                 state.handoffReleaseNextFrame = false;
                 state.bulletCharged = false;
+                finishBulletPass(true);
+                state.rtWasPressed = false;
                 releaseMouse();
             }
 
@@ -839,6 +859,7 @@
                     state.gamepad = pad;
                     state.viewWasPressed = false;
                 }
+                finishBulletPass(false);
                 setStatus(state.gamepad);
                 renderReceiverBadges();
 
@@ -856,7 +877,7 @@
 
                 var left = applyDeadzone(getAxis(state.gamepad, 0), getAxis(state.gamepad, 1), 0.15);
                 var scrambleHeld = getButton(state.gamepad, 11);
-                if (!scrambleHeld && dt > 0 && (left.x || left.y)) {
+                if (!state.bulletRightMouseHeld && !scrambleHeld && dt > 0 && (left.x || left.y)) {
                     moveCursor(state.cursorX + left.x * 700 * state.sensitivity * dt,
                         state.cursorY + left.y * 700 * state.sensitivity * dt, false);
                 }
@@ -889,6 +910,7 @@
 
                 updateHandoffClick();
                 updateReceiverPass(rect);
+                updateBulletTrigger();
                 if (!state.activeReceiver && !state.handoffHeld && scrambleHeld) {
                     status.textContent = /xbox|elite/i.test(state.gamepad.id || "")
                         ? "Xbox Elite connected · QB scramble"

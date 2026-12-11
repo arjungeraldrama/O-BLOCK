@@ -221,11 +221,22 @@ test("View shows draggable receiver targets and RT sends a right-click bullet pa
     harness.frame();
     harness.setButton(2, true);
     harness.frame();
+    const cursor = harness.elements.get("controller-cursor");
+    assert.ok(Math.abs(Number.parseFloat(cursor.style.left) - 255.9) < 0.001);
+    assert.ok(harness.canvasEvents.some((event) => event.type === "mousedown" && event.button === 0));
+    assert.equal(harness.context._I01(0, 32771), 0);
     harness.setButton(7, true);
     harness.frame();
 
-    assert.ok(harness.canvasEvents.some((event) => event.type === "mousedown" && event.button === 2));
-    assert.ok(harness.canvasEvents.some((event) => event.type === "mouseup" && event.button === 2));
+    const rightDownIndex = harness.canvasEvents.findIndex((event) =>
+        event.type === "mousedown" && event.button === 2);
+    assert.notEqual(rightDownIndex, -1);
+    assert.equal(harness.canvasEvents.some((event) =>
+        event.type === "mouseup" && event.button === 2), false);
+    harness.frame(64);
+    const rightUpIndex = harness.canvasEvents.findIndex((event) =>
+        event.type === "mouseup" && event.button === 2);
+    assert.ok(rightUpIndex > rightDownIndex);
 
     harness.setButton(2, false);
     harness.setButton(7, false);
@@ -242,6 +253,23 @@ test("View shows draggable receiver targets and RT sends a right-click bullet pa
     badge.dispatchEvent({ type: "pointerup", pointerId: 1 });
     const saved = JSON.parse(harness.storage.get("retroBowlControllerSettings"));
     assert.ok(saved.receivers.find((receiver) => receiver.id === "X").x > 0.2);
+    harness.setButton(8, true);
+    harness.frame();
+    assert.equal(harness.elements.get("receiver-overlay").classList.contains("visible"), false);
+});
+
+test("RT maps to a frame-held right click during manual pass aiming", () => {
+    const harness = createHarness();
+    harness.frame();
+    harness.setButton(0, true);
+    harness.frame();
+    harness.setButton(7, true);
+    harness.frame();
+
+    assert.ok(harness.canvasEvents.some((event) => event.type === "mousedown" && event.button === 2));
+    assert.equal(harness.canvasEvents.some((event) => event.type === "mouseup" && event.button === 2), false);
+    harness.frame(64);
+    assert.ok(harness.canvasEvents.some((event) => event.type === "mouseup" && event.button === 2));
 });
 
 test("RB hands off outside receiver mode and X dives without right-stick down input", () => {
@@ -325,9 +353,14 @@ test("disconnect and focus loss release held mouse and keyboard inputs", () => {
     assert.ok(harness.canvasEvents.some((event) => event.type === "mousedown" && event.button === 0));
     assert.ok(keyEvents.includes("keydown:ArrowRight"));
 
+    harness.setButton(7, true);
+    harness.frame();
+    assert.ok(harness.canvasEvents.some((event) => event.type === "mousedown" && event.button === 2));
+    assert.equal(harness.canvasEvents.some((event) => event.type === "mouseup" && event.button === 2), false);
     harness.setPad(null);
     harness.frame();
     assert.ok(harness.canvasEvents.some((event) => event.type === "mouseup" && event.button === 0));
+    assert.ok(harness.canvasEvents.some((event) => event.type === "mouseup" && event.button === 2));
     assert.ok(keyEvents.includes("keyup:ArrowRight"));
 
     harness.setPad(harness.gamepad);
