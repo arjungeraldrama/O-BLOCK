@@ -100,6 +100,14 @@
                 background: #69d391;
                 box-shadow: 0 0 7px rgba(105,211,145,.7);
             }
+            #controller-compatibility {
+                max-width: 280px;
+                padding: 7px 10px;
+                border: 1px solid rgba(255, 190, 90, .55);
+                border-radius: 8px;
+                background: rgba(67, 39, 12, .94);
+                color: #ffe2b1;
+            }
             #controller-audio {
                 padding: 7px 10px;
                 border: 1px solid rgba(255,255,255,.2);
@@ -251,6 +259,7 @@
 
         <div id="controller-hud" aria-live="polite">
             <div id="controller-status">Controller disconnected</div>
+            <div id="controller-compatibility" role="alert" hidden></div>
             <button id="controller-audio" type="button" hidden>Enable game audio</button>
             <details id="controller-settings">
                 <summary>Controller settings</summary>
@@ -318,12 +327,14 @@
             var cursor = document.getElementById("controller-cursor");
             var receiverOverlay = document.getElementById("receiver-overlay");
             var status = document.getElementById("controller-status");
+            var compatibilityWarning = document.getElementById("controller-compatibility");
             var audioButton = document.getElementById("controller-audio");
             var controllerRequired = document.getElementById("controller-required");
             var sensitivityInput = document.getElementById("controller-sensitivity-input");
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
             var settingsKey = "retroBowlControllerSettings";
             var receiverElements = Object.create(null);
+            var missingGameInputHooks = [];
             var receivers = [
                 { id: "X", x: 0.30, y: 0.36, buttons: [2, 16] },
                 { id: "Y", x: 0.46, y: 0.27, buttons: [3, 17] },
@@ -399,7 +410,7 @@
                         return readButton.apply(this, arguments);
                     };
                 } else {
-                    console.warn("Retro Bowl bullet-pass input hook is unavailable.");
+                    missingGameInputHooks.push("_c11");
                 }
 
                 if (typeof readPressedButton === "function") {
@@ -409,7 +420,7 @@
                         return readPressedButton.apply(this, arguments);
                     };
                 } else {
-                    console.warn("Retro Bowl gamepad press hook is unavailable.");
+                    missingGameInputHooks.push("_I01");
                 }
 
                 if (typeof readAxis === "function") {
@@ -419,8 +430,13 @@
                         return value;
                     };
                 } else {
-                    console.warn("Retro Bowl gamepad axis hook is unavailable.");
+                    missingGameInputHooks.push("_AB1");
                 }
+                compatibilityWarning.hidden = missingGameInputHooks.length === 0;
+                compatibilityWarning.textContent = missingGameInputHooks.length
+                    ? "Some controller features are unavailable because the game runtime is missing input hooks: " +
+                        missingGameInputHooks.join(", ") + "."
+                    : "";
             }
 
             function loadSettings() {
@@ -498,6 +514,7 @@
             }
 
             function setStatus(pad) {
+                compatibilityWarning.hidden = missingGameInputHooks.length === 0;
                 controllerRequired.classList.toggle("visible", !pad);
                 if (!pad) {
                     status.textContent = navigator.getGamepads
