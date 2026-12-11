@@ -68,7 +68,7 @@
             #controller-hud {
                 position: fixed;
                 z-index: 31;
-                top: 12px;
+                bottom: 12px;
                 right: 12px;
                 display: grid;
                 gap: 7px;
@@ -703,6 +703,7 @@
                 var rightX = getAxis(state.gamepad, 2);
                 var rightY = getAxis(state.gamepad, 3);
                 var driveX = Math.abs(rightX) > 0.20 ? rightX : (scrambleHeld ? getAxis(state.gamepad, 0) : 0);
+                var rightStickDown = rightY > 0.20;
                 var driveY = Math.abs(rightY) > 0.20 ? rightY : (scrambleHeld ? getAxis(state.gamepad, 1) : 0);
                 dispatchKey("ArrowLeft", getButton(state.gamepad, 14) ||
                     driveX < (state.heldKeys.ArrowLeft ? -0.20 : -0.25));
@@ -711,7 +712,7 @@
                 dispatchKey("ArrowUp", getButton(state.gamepad, 12) ||
                     driveY < (state.heldKeys.ArrowUp ? -0.20 : -0.25));
                 dispatchKey("ArrowDown", getButton(state.gamepad, 13) ||
-                    driveY > (state.heldKeys.ArrowDown ? 0.20 : 0.25) ||
+                    (!rightStickDown && driveY > (state.heldKeys.ArrowDown ? 0.20 : 0.25)) ||
                     isDiveButtonPressed(32771));
 
                 var viewPressed = getButton(state.gamepad, 8);
