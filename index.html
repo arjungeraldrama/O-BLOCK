@@ -67,7 +67,7 @@
             }
             #controller-hud {
                 position: fixed;
-                z-index: 20;
+                z-index: 31;
                 top: 12px;
                 right: 12px;
                 display: grid;
@@ -100,6 +100,16 @@
                 background: #69d391;
                 box-shadow: 0 0 7px rgba(105,211,145,.7);
             }
+            #controller-audio {
+                padding: 7px 10px;
+                border: 1px solid rgba(255,255,255,.2);
+                border-radius: 999px;
+                background: rgba(15, 22, 28, .88);
+                color: #fff;
+                cursor: pointer;
+                pointer-events: auto;
+            }
+            #controller-audio[hidden] { display: none; }
             #controller-sensitivity {
                 display: flex;
                 align-items: center;
@@ -216,6 +226,7 @@
 
         <div id="controller-hud" aria-live="polite">
             <div id="controller-status">Controller disconnected</div>
+            <button id="controller-audio" type="button" hidden>Enable game audio</button>
             <details id="controller-settings">
                 <summary>Controller settings</summary>
                 <label id="controller-sensitivity">
@@ -280,6 +291,7 @@
             var canvas = document.getElementById("canvas");
             var cursor = document.getElementById("controller-cursor");
             var status = document.getElementById("controller-status");
+            var audioButton = document.getElementById("controller-audio");
             var controllerRequired = document.getElementById("controller-required");
             var sensitivityInput = document.getElementById("controller-sensitivity-input");
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
@@ -327,8 +339,22 @@
 
             function isReceiverButtonPressed(buttonCode) {
                 var index = buttonCode - 32769;
-                return state.receiverMode && index >= 0 && index < 4 &&
-                    getButton(state.gamepad, index);
+                return state.receiverMode && receivers.some(function(receiver) {
+                    return receiver.buttons.indexOf(index) !== -1 &&
+                        getButton(state.gamepad, index);
+                });
+            }
+
+            function isDiveButtonPressed(buttonCode) {
+                var ballInstance = window.global && window.global._d01;
+                return buttonCode === 32771 && !state.receiverMode &&
+                    Number.isFinite(ballInstance) && ballInstance >= 0 &&
+                    getButton(state.gamepad, 2);
+            }
+
+            function updateAudioButton() {
+                var audioContext = window.g_WebAudioContext;
+                audioButton.hidden = !audioContext || audioContext.state !== "suspended";
             }
 
             function installGameInputBridge() {
@@ -337,7 +363,8 @@
 
                 if (typeof readButton === "function") {
                     window._c11 = function(padIndex, buttonCode) {
-                        if (isReceiverButtonPressed(buttonCode)) return 0;
+                        if (isReceiverButtonPressed(buttonCode) ||
+                            isDiveButtonPressed(buttonCode)) return 0;
                         if ((buttonCode === 32773 || buttonCode === 32775) &&
                             performance.now() <= state.bulletPassExpiresAt) {
                             state.bulletPassExpiresAt = 0;
@@ -351,7 +378,8 @@
 
                 if (typeof readPressedButton === "function") {
                     window._I01 = function(padIndex, buttonCode) {
-                        if (isReceiverButtonPressed(buttonCode)) return 0;
+                        if (isReceiverButtonPressed(buttonCode) ||
+                            isDiveButtonPressed(buttonCode)) return 0;
                         return readPressedButton.apply(this, arguments);
                     };
                 } else {
@@ -422,6 +450,26 @@
                 status.title = pad.id || "Gamepad connected";
                 status.classList.add("connected");
                 cursor.style.display = "block";
+            }
+
+            function resumeGameAudio() {
+                var audioContext = window.g_WebAudioContext;
+                if (!audioContext) {
+                    console.warn("Retro Bowl audio context is unavailable.");
+                    status.title = "Game audio could not be started in this browser.";
+                    return;
+                }
+                if (audioContext.state === "running") {
+                    updateAudioButton();
+                    return;
+                }
+                audioContext.resume().then(function() {
+                    updateAudioButton();
+                }, function(error) {
+                    console.error("Could not resume Retro Bowl audio.", error);
+                    status.title = "Game audio could not be started in this browser.";
+                    updateAudioButton();
+                });
             }
 
             function findGamepad() {
@@ -635,6 +683,7 @@
 
                 if (!state.gamepad || !state.focused || document.hidden) {
                     if (state.gamepad && (!state.focused || document.hidden)) releaseAll();
+                    updateAudioButton();
                     requestAnimationFrame(updateController);
                     return;
                 }
@@ -662,7 +711,8 @@
                 dispatchKey("ArrowUp", getButton(state.gamepad, 12) ||
                     driveY < (state.heldKeys.ArrowUp ? -0.20 : -0.25));
                 dispatchKey("ArrowDown", getButton(state.gamepad, 13) ||
-                    driveY > (state.heldKeys.ArrowDown ? 0.20 : 0.25));
+                    driveY > (state.heldKeys.ArrowDown ? 0.20 : 0.25) ||
+                    isDiveButtonPressed(32771));
 
                 var viewPressed = getButton(state.gamepad, 8);
                 if (viewPressed && !state.viewWasPressed) setReceiverMode(!state.receiverMode);
@@ -682,13 +732,19 @@
                         ? "Xbox Elite connected · QB scramble"
                         : "Controller connected · QB scramble";
                 }
+                updateAudioButton();
                 requestAnimationFrame(updateController);
             }
 
             installGameInputBridge();
+            audioButton.addEventListener("click", resumeGameAudio);
+            window.addEventListener("pointerdown", function(event) {
+                if (event.isTrusted) resumeGameAudio();
+            }, true);
             loadSettings();
             updateSensitivityDisplay();
             setReceiverMode(false);
+            updateAudioButton();
             sensitivityInput.addEventListener("input", function() {
                 state.sensitivity = Number(sensitivityInput.value);
                 updateSensitivityDisplay();
