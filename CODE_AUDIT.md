@@ -25,11 +25,11 @@ page. This is not a full gameplay, security, or real-hardware test.
    a physical-controller test is still needed.
 
 2. **The bridge depends on private GameMaker symbols.** It wraps `_c11`,
-   `_I01`, `_AB1`, and reads `global._d01`. The page now shows a compatibility
-   warning if an input hook is missing, and tests cover that warning. The
-   symbols are still coupled to the generated runtime; isolate them behind a
-   small adapter if the controller code is next refactored. Test after replacing
-   the shipped runtime.
+   `_I01`, `_AB1`, and reads `global._d01`. These references now live behind a
+   small `GameInputAdapter`; the page shows a compatibility warning if a hook
+   is missing, and tests cover missing hooks and the right-stick axis behavior.
+   The adapter still depends on the generated runtime's private symbols, so
+   rerun the tests after replacing the shipped runtime.
 
 3. **No-controller mode blocks every normal input path.** The page displays a
    controller-required overlay and captures keyboard, mouse, and touch events
@@ -41,8 +41,10 @@ page. This is not a full gameplay, security, or real-hardware test.
 4. **There are multiple game entry points and duplicate runtime files.**
    `index.html` loads `html5game/RetroBowl.js`, while `production.html` loads
    `js/main.js`; `fix/game.js` and `fix/game2.html` are byte-for-byte identical.
-   The new README documents root `index.html` as canonical and labels the
-   others as legacy. They were not deleted because deployment use is unknown.
+   GitHub Pages is configured to publish the repository root from `main`, so
+   root `index.html` is the deployed site entry point. The README documents
+   this and labels the other files as legacy. They were not deleted because
+   direct links or other consumers may still use them.
 
 5. **Controller coverage is still incomplete.** A no-dependency Node smoke test
    now covers receiver visibility, RT right-click, RB handoff, X dive versus
@@ -55,7 +57,8 @@ page. This is not a full gameplay, security, or real-hardware test.
 
 1. Verify receiver targeting and RT bullet throws with a physical Xbox
    controller.
-2. Confirm deployment use before deleting or consolidating legacy entry points.
+2. Check for direct links or other consumers before deleting or consolidating
+   legacy entry points.
 3. Revisit keyboard/mouse/touch support only if controller-only behavior is
    no longer the intended experience.
 

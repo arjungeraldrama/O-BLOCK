@@ -35,8 +35,8 @@ node --test tests/controller-smoke.test.js
 ## Game runtime notes
 
 The customized controller bridge is in the final inline script in `index.html`.
-It adapts the GameMaker runtime's private input hooks, so a runtime update can
-break those integrations. The original GameMaker project/source is not present
-in this repository; `html5game/RetroBowl.js` is a generated runtime. Keep game
-logic changes out of that minified bundle and run the smoke test after changing
-the controller bridge or replacing the runtime.
+Its `GameInputAdapter` isolates the GameMaker runtime's private input hooks, so
+a runtime update can still break those integrations. The original GameMaker
+project/source is not present in this repository; `html5game/RetroBowl.js` is a
+generated runtime. Keep game logic changes out of that minified bundle and run
+the smoke test after changing the controller bridge or replacing the runtime.

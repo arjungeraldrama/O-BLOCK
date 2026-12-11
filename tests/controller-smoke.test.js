@@ -257,6 +257,9 @@ test("RB hands off outside receiver mode and X dives without right-stick down in
     assert.ok(harness.canvasEvents.some((event) => event.type === "mousedown" && event.button === 0));
 
     harness.setAxis(3, 0.8);
+    harness.context.global._d01 = -1;
+    assert.equal(harness.context._AB1(0, 32788), 0.8);
+    harness.context.global._d01 = 123;
     harness.frame();
     assert.equal(harness.context._AB1(0, 32788), 0);
     assert.equal(keyEvents.includes("ArrowDown"), false);

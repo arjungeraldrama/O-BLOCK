@@ -334,7 +334,6 @@
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
             var settingsKey = "retroBowlControllerSettings";
             var receiverElements = Object.create(null);
-            var missingGameInputHooks = [];
             var receivers = [
                 { id: "X", x: 0.30, y: 0.36, buttons: [2, 16] },
                 { id: "Y", x: 0.46, y: 0.27, buttons: [3, 17] },
@@ -374,9 +373,55 @@
                 return Number.isFinite(value) ? value : 0;
             }
 
+            function createGameInputAdapter() {
+                var readButton = window._c11;
+                var readPressedButton = window._I01;
+                var readAxis = window._AB1;
+                var missingHooks = [];
+
+                if (typeof readButton !== "function") missingHooks.push("_c11");
+                if (typeof readPressedButton !== "function") missingHooks.push("_I01");
+                if (typeof readAxis !== "function") missingHooks.push("_AB1");
+
+                return {
+                    missingHooks: missingHooks,
+                    hasActiveBall: function() {
+                        var ballInstance = window.global && window.global._d01;
+                        return Number.isFinite(ballInstance) && ballInstance >= 0;
+                    },
+                    install: function(controls) {
+                        if (typeof readButton === "function") {
+                            window._c11 = function(padIndex, buttonCode) {
+                                if (controls.isReceiverButtonPressed(buttonCode) ||
+                                    controls.isDiveButtonPressed(buttonCode)) return 0;
+                                return readButton.apply(this, arguments);
+                            };
+                        }
+
+                        if (typeof readPressedButton === "function") {
+                            window._I01 = function(padIndex, buttonCode) {
+                                if (controls.isReceiverButtonPressed(buttonCode) ||
+                                    controls.isDiveButtonPressed(buttonCode)) return 0;
+                                return readPressedButton.apply(this, arguments);
+                            };
+                        }
+
+                        if (typeof readAxis === "function") {
+                            window._AB1 = function(padIndex, axisCode) {
+                                var value = readAxis.apply(this, arguments);
+                                if (axisCode === 32788 && value > 0 && controls.hasActiveBall()) return 0;
+                                return value;
+                            };
+                        }
+                    }
+                };
+            }
+
+            var gameInputAdapter = createGameInputAdapter();
+            var missingGameInputHooks = gameInputAdapter.missingHooks;
+
             function hasActiveBall() {
-                var ballInstance = window.global && window.global._d01;
-                return Number.isFinite(ballInstance) && ballInstance >= 0;
+                return gameInputAdapter.hasActiveBall();
             }
 
             function isReceiverButtonPressed(buttonCode) {
@@ -399,39 +444,11 @@
             }
 
             function installGameInputBridge() {
-                var readButton = window._c11;
-                var readPressedButton = window._I01;
-                var readAxis = window._AB1;
-
-                if (typeof readButton === "function") {
-                    window._c11 = function(padIndex, buttonCode) {
-                        if (isReceiverButtonPressed(buttonCode) ||
-                            isDiveButtonPressed(buttonCode)) return 0;
-                        return readButton.apply(this, arguments);
-                    };
-                } else {
-                    missingGameInputHooks.push("_c11");
-                }
-
-                if (typeof readPressedButton === "function") {
-                    window._I01 = function(padIndex, buttonCode) {
-                        if (isReceiverButtonPressed(buttonCode) ||
-                            isDiveButtonPressed(buttonCode)) return 0;
-                        return readPressedButton.apply(this, arguments);
-                    };
-                } else {
-                    missingGameInputHooks.push("_I01");
-                }
-
-                if (typeof readAxis === "function") {
-                    window._AB1 = function(padIndex, axisCode) {
-                        var value = readAxis.apply(this, arguments);
-                        if (axisCode === 32788 && value > 0 && hasActiveBall()) return 0;
-                        return value;
-                    };
-                } else {
-                    missingGameInputHooks.push("_AB1");
-                }
+                gameInputAdapter.install({
+                    hasActiveBall: hasActiveBall,
+                    isReceiverButtonPressed: isReceiverButtonPressed,
+                    isDiveButtonPressed: isDiveButtonPressed
+                });
                 compatibilityWarning.hidden = missingGameInputHooks.length === 0;
                 compatibilityWarning.textContent = missingGameInputHooks.length
                     ? "Some controller features are unavailable because the game runtime is missing input hooks: " +
