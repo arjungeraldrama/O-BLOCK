@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
     <head>
-        <meta http-equiv="refresh" content="0; url=./3d-game/">
-        <script>window.location.replace(new URL("./3d-game/", window.location.href));</script>
         <meta http-equiv="X-UA-Compatible" content="IE=edge" />
         <meta http-equiv="pragma" content="no-cache"/>
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -141,49 +139,10 @@
                 background: rgba(15, 22, 28, .68);
                 color: rgba(255,255,255,.85);
             }
-            #controller-overlay {
-                position: fixed;
-                z-index: 10;
-                pointer-events: none;
-            }
-            .receiver-badge {
-                position: absolute;
-                display: none;
-                box-sizing: border-box;
-                width: 42px;
-                height: 42px;
-                align-items: center;
-                justify-content: center;
-                border: 2px solid rgba(255,255,255,.95);
-                border-radius: 50%;
-                color: #fff;
-                font: 700 16px/1 Arial, sans-serif;
-                text-shadow: 0 1px 3px #000;
-                box-shadow: 0 2px 7px rgba(0,0,0,.55), inset 0 0 0 2px rgba(0,0,0,.16);
-                cursor: grab;
-                touch-action: none;
-                pointer-events: auto;
-                user-select: none;
-            }
-            .receiver-badge:active { cursor: grabbing; }
-            .receiver-badge.charging {
-                outline: 3px solid rgba(255,255,255,.9);
-                outline-offset: 3px;
-                animation: receiver-charge 0.7s ease-in-out infinite alternate;
-            }
-            @keyframes receiver-charge {
-                from { box-shadow: 0 2px 7px rgba(0,0,0,.55); }
-                to { box-shadow: 0 0 16px rgba(255,255,255,.95); }
-            }
-            .receiver-badge[data-id="X"] { background: #168bd2; }
-            .receiver-badge[data-id="Y"] { background: #e8ad16; }
-            .receiver-badge[data-id="B"] { background: #df3b3b; }
-            .receiver-badge[data-id="RB"] { background: #32a45b; }
-            #controller-overlay.badges-visible .receiver-badge { display: flex; }
             #controller-cursor {
                 position: fixed;
                 z-index: 15;
-                display: none;
+                display: none !important;
                 width: 22px;
                 height: 22px;
                 border: 2px solid #fff;
@@ -192,30 +151,6 @@
                 box-shadow: 0 0 0 2px rgba(0,0,0,.7), 0 0 9px rgba(255,255,255,.9);
                 transform: translate(-50%, -50%);
                 pointer-events: none;
-            }
-            #controller-cursor.kick-charging {
-                background: conic-gradient(#69d391 var(--kick-charge), transparent var(--kick-charge));
-                outline: 3px solid rgba(105,211,145,.65);
-                outline-offset: 4px;
-            }
-            #controller-cursor::before,
-            #controller-cursor::after {
-                content: "";
-                position: absolute;
-                background: #fff;
-                box-shadow: 0 0 2px #000;
-            }
-            #controller-cursor::before {
-                top: 9px;
-                left: -5px;
-                width: 28px;
-                height: 2px;
-            }
-            #controller-cursor::after {
-                top: -5px;
-                left: 9px;
-                width: 2px;
-                height: 28px;
             }
             #controller-required {
                 position: fixed;
@@ -269,10 +204,9 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">View shows targets. Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick.</div>
+                <div id="controller-hint">View toggles receiver controls. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB at the snap to hand off. RT kicks; R3 + left stick scrambles.</div>
             </details>
         </div>
-        <div id="controller-overlay" aria-label="Draggable receiver passing badges"></div>
         <div id="controller-cursor" aria-hidden="true"></div>
         <div id="controller-required" class="visible" role="status" aria-live="polite">
             <div id="controller-required-message">
@@ -325,21 +259,21 @@
             "use strict";
 
             var canvas = document.getElementById("canvas");
-            var overlay = document.getElementById("controller-overlay");
             var cursor = document.getElementById("controller-cursor");
             var status = document.getElementById("controller-status");
             var controllerRequired = document.getElementById("controller-required");
             var sensitivityInput = document.getElementById("controller-sensitivity-input");
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
             var settingsKey = "retroBowlControllerSettings";
-            var badgeSpecs = [
+            var receiverSpecs = [
                 { id: "X", x: 0.30, y: 0.36, buttons: [2, 16] },
                 { id: "Y", x: 0.46, y: 0.27, buttons: [3, 17] },
-                { id: "B", x: 0.58, y: 0.43, buttons: [1, 18] },
-                { id: "RB", x: 0.73, y: 0.32, buttons: [5, 19] }
+                { id: "A", x: 0.58, y: 0.43, buttons: [0] },
+                { id: "B", x: 0.73, y: 0.32, buttons: [1, 18] }
             ];
+            var runBackHandoffPoint = { x: 0.44, y: 0.53 };
             var sensitivity = 1;
-            var badgesVisible = false;
+            var receiverMode = false;
             var gamepad = null;
             var cursorX = 0;
             var cursorY = 0;
@@ -350,6 +284,7 @@
             var previousView = false;
             var mouseDown = false;
             var manualMouseHeld = false;
+            var handoffActive = false;
             var kickCharging = false;
             var kickStartX = 0;
             var kickStartY = 0;
@@ -359,11 +294,12 @@
             var bulletToggleExpiresAt = 0;
             var windowFocused = true;
             var heldKeys = {};
-            var badges = {};
             var nativeGamepadButtonCheck = window._c11;
+            var nativeGamepadButtonPressedCheck = window._I01;
 
             if (typeof nativeGamepadButtonCheck === "function") {
                 window._c11 = function(padIndex, buttonIndex) {
+                    if (isReceiverButtonPressed(buttonIndex)) return 0;
                     if ((buttonIndex === 32773 || buttonIndex === 32775) &&
                         performance.now() <= bulletToggleExpiresAt) {
                         bulletToggleExpiresAt = 0;
@@ -375,15 +311,19 @@
                 console.warn("Retro Bowl bullet-pass input hook is unavailable.");
             }
 
+            if (typeof nativeGamepadButtonPressedCheck === "function") {
+                window._I01 = function(padIndex, buttonIndex) {
+                    if (isReceiverButtonPressed(buttonIndex)) return 0;
+                    return nativeGamepadButtonPressedCheck.apply(this, arguments);
+                };
+            } else {
+                console.warn("Retro Bowl gamepad press hook is unavailable.");
+            }
+
             function saveSettings() {
-                var storedBadges = {};
-                badgeSpecs.forEach(function(spec) {
-                    storedBadges[spec.id] = { x: spec.x, y: spec.y };
-                });
                 try {
                     localStorage.setItem(settingsKey, JSON.stringify({
-                        sensitivity: sensitivity,
-                        badges: storedBadges
+                        sensitivity: sensitivity
                     }));
                 } catch (error) {
                     console.error("Could not save controller settings.", error);
@@ -407,15 +347,6 @@
                     if (Number.isFinite(settings.sensitivity)) {
                         sensitivity = Math.max(0.3, Math.min(2.5, settings.sensitivity));
                     }
-                    if (settings.badges && typeof settings.badges === "object") {
-                        badgeSpecs.forEach(function(spec) {
-                            var position = settings.badges[spec.id];
-                            if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) {
-                                spec.x = Math.max(0, Math.min(1, position.x));
-                                spec.y = Math.max(0, Math.min(1, position.y));
-                            }
-                        });
-                    }
                 } catch (error) {
                     console.error("Saved controller settings are invalid.", error);
                 }
@@ -427,80 +358,23 @@
                 sensitivityValue.textContent = sensitivity.toFixed(1);
             }
 
-            function makeBadge(spec) {
-                var badge = document.createElement("button");
-                badge.type = "button";
-                badge.className = "receiver-badge";
-                badge.dataset.id = spec.id;
-                badge.textContent = spec.id;
-                badge.setAttribute("aria-label", "Drag " + spec.id + " receiver badge to set its throw target");
-                overlay.appendChild(badge);
-                badges[spec.id] = badge;
-
-                badge.addEventListener("pointerdown", function(event) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    badge.setPointerCapture(event.pointerId);
-                    badge.dataset.dragging = "true";
-                });
-                badge.addEventListener("pointermove", function(event) {
-                    if (badge.dataset.dragging !== "true") return;
-                    var rect = overlay.getBoundingClientRect();
-                    if (!rect.width || !rect.height) return;
-                    spec.x = Math.max(0, Math.min(1 - badge.offsetWidth / rect.width,
-                        (event.clientX - rect.left - badge.offsetWidth / 2) / rect.width));
-                    spec.y = Math.max(0, Math.min(1 - badge.offsetHeight / rect.height,
-                        (event.clientY - rect.top - badge.offsetHeight / 2) / rect.height));
-                    positionBadges(rect);
-                });
-                badge.addEventListener("pointerup", function(event) {
-                    if (badge.dataset.dragging !== "true") return;
-                    badge.dataset.dragging = "false";
-                    if (badge.hasPointerCapture(event.pointerId)) badge.releasePointerCapture(event.pointerId);
-                    saveSettings();
-                });
-                badge.addEventListener("pointercancel", function() {
-                    badge.dataset.dragging = "false";
-                    saveSettings();
-                });
-            }
-
-            function positionBadges(rect) {
-                if (!rect) rect = overlay.getBoundingClientRect();
-                badgeSpecs.forEach(function(spec) {
-                    var badge = badges[spec.id];
-                    if (!badge) return;
-                    var maxX = Math.max(0, rect.width - badge.offsetWidth);
-                    var maxY = Math.max(0, rect.height - badge.offsetHeight);
-                    var x = Math.min(maxX, spec.x * rect.width);
-                    var y = Math.min(maxY, spec.y * rect.height);
-                    badge.style.left = x + "px";
-                    badge.style.top = y + "px";
-                });
-            }
-
-            function syncOverlay() {
-                var rect = canvas.getBoundingClientRect();
-                overlay.style.left = rect.left + "px";
-                overlay.style.top = rect.top + "px";
-                overlay.style.width = rect.width + "px";
-                overlay.style.height = rect.height + "px";
-                positionBadges(rect);
-                return rect;
-            }
-
-            function setBadgesVisible(visible) {
-                badgesVisible = visible;
-                overlay.classList.toggle("badges-visible", visible);
-                document.getElementById("controller-hint").textContent = visible
-                    ? "Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick. Drag targets to assign."
-                    : "View shows targets. Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick.";
+            function setReceiverMode(enabled) {
+                receiverMode = enabled;
+                document.getElementById("controller-hint").textContent = enabled
+                    ? "Receiver controls on: hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB at the snap to hand off. View returns to menus."
+                    : "Receiver controls off: use A/B/X/Y for menus. Press View to enable receiver throws and RB handoffs.";
             }
 
             function getButton(pad, index) {
                 var button = pad && pad.buttons && pad.buttons[index];
                 if (!button) return false;
                 return button.pressed === true || button.value > 0.5;
+            }
+
+            function isReceiverButtonPressed(buttonCode) {
+                var buttonIndex = buttonCode - 32769;
+                return receiverMode && buttonIndex >= 0 && buttonIndex < 4 &&
+                    getButton(gamepad, buttonIndex);
             }
 
             function getAxis(pad, index) {
@@ -512,7 +386,9 @@
                 controllerRequired.classList.toggle("visible", !pad);
                 if (pad) {
                     var isElite = /xbox|elite/i.test(pad.id || "");
-                    status.textContent = isElite ? "Xbox Elite connected" : "Controller connected";
+                    var controllerName = isElite ? "Xbox Elite" : "Controller";
+                    var mode = receiverMode ? "passes enabled" : "View: pass mode";
+                    status.textContent = controllerName + " connected · " + mode;
                     status.title = pad.id || "Gamepad connected";
                     status.classList.add("connected");
                     cursor.style.display = "block";
@@ -641,17 +517,13 @@
                 };
             }
 
-            function receiverTarget(spec, rect) {
-                var badge = badges[spec.id];
-                var width = badge ? badge.offsetWidth : 42;
-                var height = badge ? badge.offsetHeight : 42;
-                var left = Math.min(Math.max(0, rect.width - width), spec.x * rect.width);
-                var top = Math.min(Math.max(0, rect.height - height), spec.y * rect.height);
-                return canvasPoint(rect.left + left + width / 2, rect.top + top + height / 2);
+            function receiverPoint(spec, rect) {
+                return canvasPoint(rect.left + spec.x * rect.width, rect.top + spec.y * rect.height);
             }
 
             function updateReceiverPass(time, rect) {
-                var activeSpec = badgeSpecs.find(function(spec) {
+                if (handoffActive) return;
+                var activeSpec = receiverSpecs.find(function(spec) {
                     return spec.id === activeReceiverId;
                 });
                 if (activeSpec) {
@@ -659,18 +531,16 @@
                         return getButton(gamepad, index);
                     });
                     if (!stillHeld) {
-                        badges[activeSpec.id].classList.remove("charging");
-                        if (!manualMouseHeld) releaseMouse();
+                        if (!manualMouseHeld && !handoffActive) releaseMouse();
                         activeReceiverId = null;
                         bulletCharged = false;
                         return;
                     }
 
-                    var target = receiverTarget(activeSpec, rect);
+                    var target = receiverPoint(activeSpec, rect);
                     moveCursor(target.x, target.y, false);
                     if (!bulletCharged && time - receiverPressedAt >= 350) {
                         bulletCharged = true;
-                        badges[activeSpec.id].classList.add("charging");
                         bulletToggleExpiresAt = performance.now() + 500;
                     }
                     status.textContent = bulletCharged
@@ -679,8 +549,8 @@
                     return;
                 }
 
-                if (!badgesVisible) return;
-                var pressedSpec = badgeSpecs.find(function(spec) {
+                if (!receiverMode || handoffActive) return;
+                var pressedSpec = receiverSpecs.find(function(spec) {
                     return spec.buttons.some(function(index) {
                         return getButton(gamepad, index);
                     });
@@ -690,9 +560,27 @@
                 activeReceiverId = pressedSpec.id;
                 receiverPressedAt = time;
                 bulletCharged = false;
-                pressMouse();
-                var target = receiverTarget(pressedSpec, rect);
+                var target = receiverPoint(pressedSpec, rect);
                 moveCursor(target.x, target.y, true);
+                pressMouse();
+            }
+
+            function updateHandoff(held, rect) {
+                if (held && !handoffActive) {
+                    handoffActive = true;
+                    var point = canvasPoint(
+                        rect.left + rect.width * runBackHandoffPoint.x,
+                        rect.top + rect.height * runBackHandoffPoint.y
+                    );
+                    moveCursor(point.x, point.y, true);
+                    pressMouse();
+                }
+                if (held) {
+                    status.textContent = "Handoff · release RB";
+                } else if (!held && handoffActive) {
+                    handoffActive = false;
+                    if (!manualMouseHeld && !activeReceiverId) releaseMouse();
+                }
             }
 
             function updateKickCharge(held, rect) {
@@ -721,10 +609,8 @@
                 kickCharging = false;
                 cursor.classList.remove("kick-charging");
                 cursor.style.removeProperty("--kick-charge");
-                if (activeReceiverId && badges[activeReceiverId]) {
-                    badges[activeReceiverId].classList.remove("charging");
-                }
                 activeReceiverId = null;
+                handoffActive = false;
                 bulletCharged = false;
                 bulletToggleExpiresAt = 0;
                 releaseMouse();
@@ -741,7 +627,7 @@
                     previousView = false;
                 }
                 setStatus(gamepad);
-                var rect = syncOverlay();
+                var rect = canvas.getBoundingClientRect();
 
                 if (!gamepad || !windowFocused || document.hidden) {
                     if (gamepad && (!windowFocused || document.hidden)) releaseAll();
@@ -772,16 +658,17 @@
                 dispatchKey("ArrowUp", driveY < (heldKeys.ArrowUp ? -0.20 : -0.25));
                 dispatchKey("ArrowDown", driveY > (heldKeys.ArrowDown ? 0.20 : 0.25));
 
-                var clickHeld = getButton(gamepad, 0) || getButton(gamepad, 7);
+                var clickHeld = getButton(gamepad, 7) || (getButton(gamepad, 0) && !receiverMode);
                 manualMouseHeld = clickHeld;
                 if (clickHeld) pressMouse();
-                else if (!activeReceiverId) releaseMouse();
+                else if (!activeReceiverId && !handoffActive) releaseMouse();
                 updateKickCharge(clickHeld, rect);
 
                 var viewPressed = getButton(gamepad, 8);
-                if (viewPressed && !previousView) setBadgesVisible(!badgesVisible);
+                if (viewPressed && !previousView) setReceiverMode(!receiverMode);
                 previousView = viewPressed;
 
+                updateHandoff(receiverMode && getButton(gamepad, 5), rect);
                 updateReceiverPass(time, rect);
                 if (!activeReceiverId && !kickCharging && scrambleHeld) {
                     status.textContent = /xbox|elite/i.test(gamepad.id || "")
@@ -798,7 +685,7 @@
 
             loadSettings();
             updateSensitivityDisplay();
-            badgeSpecs.forEach(makeBadge);
+            setReceiverMode(false);
             sensitivityInput.addEventListener("input", function() {
                 sensitivity = Number(sensitivityInput.value);
                 updateSensitivityDisplay();
