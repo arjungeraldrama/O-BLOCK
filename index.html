@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
     <head>
-        <meta http-equiv="refresh" content="0; url=./3d-game/">
-        <script>window.location.replace(new URL("./3d-game/", window.location.href));</script>
         <meta http-equiv="X-UA-Compatible" content="IE=edge" />
         <meta http-equiv="pragma" content="no-cache"/>
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -178,12 +176,12 @@
             .receiver-badge[data-id="X"] { background: #168bd2; }
             .receiver-badge[data-id="Y"] { background: #e8ad16; }
             .receiver-badge[data-id="B"] { background: #df3b3b; }
-            .receiver-badge[data-id="RB"] { background: #32a45b; }
+            .receiver-badge[data-id="A"] { background: #32a45b; }
             #controller-overlay.badges-visible .receiver-badge { display: flex; }
             #controller-cursor {
                 position: fixed;
                 z-index: 15;
-                display: none;
+                display: none !important;
                 width: 22px;
                 height: 22px;
                 border: 2px solid #fff;
@@ -192,30 +190,6 @@
                 box-shadow: 0 0 0 2px rgba(0,0,0,.7), 0 0 9px rgba(255,255,255,.9);
                 transform: translate(-50%, -50%);
                 pointer-events: none;
-            }
-            #controller-cursor.kick-charging {
-                background: conic-gradient(#69d391 var(--kick-charge), transparent var(--kick-charge));
-                outline: 3px solid rgba(105,211,145,.65);
-                outline-offset: 4px;
-            }
-            #controller-cursor::before,
-            #controller-cursor::after {
-                content: "";
-                position: absolute;
-                background: #fff;
-                box-shadow: 0 0 2px #000;
-            }
-            #controller-cursor::before {
-                top: 9px;
-                left: -5px;
-                width: 28px;
-                height: 2px;
-            }
-            #controller-cursor::after {
-                top: -5px;
-                left: 9px;
-                width: 2px;
-                height: 28px;
             }
             #controller-required {
                 position: fixed;
@@ -269,7 +243,7 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">View shows targets. Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick.</div>
+                <div id="controller-hint">Drag X/Y/A/B badges onto receiver heads. Hold a button to throw; hold longer for a bullet pass. RT kicks; R3 + left stick scrambles. View hides targets for menus.</div>
             </details>
         </div>
         <div id="controller-overlay" aria-label="Draggable receiver passing badges"></div>
@@ -335,11 +309,11 @@
             var badgeSpecs = [
                 { id: "X", x: 0.30, y: 0.36, buttons: [2, 16] },
                 { id: "Y", x: 0.46, y: 0.27, buttons: [3, 17] },
-                { id: "B", x: 0.58, y: 0.43, buttons: [1, 18] },
-                { id: "RB", x: 0.73, y: 0.32, buttons: [5, 19] }
+                { id: "A", x: 0.58, y: 0.43, buttons: [0] },
+                { id: "B", x: 0.73, y: 0.32, buttons: [1, 18] }
             ];
             var sensitivity = 1;
-            var badgesVisible = false;
+            var badgesVisible = true;
             var gamepad = null;
             var cursorX = 0;
             var cursorY = 0;
@@ -364,6 +338,11 @@
 
             if (typeof nativeGamepadButtonCheck === "function") {
                 window._c11 = function(padIndex, buttonIndex) {
+                    var receiverButton = buttonIndex - 32769;
+                    if (badgesVisible && receiverButton >= 0 && receiverButton < 4 &&
+                        getButton(gamepad, receiverButton)) {
+                        return 0;
+                    }
                     if ((buttonIndex === 32773 || buttonIndex === 32775) &&
                         performance.now() <= bulletToggleExpiresAt) {
                         bulletToggleExpiresAt = 0;
@@ -493,8 +472,8 @@
                 badgesVisible = visible;
                 overlay.classList.toggle("badges-visible", visible);
                 document.getElementById("controller-hint").textContent = visible
-                    ? "Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick. Drag targets to assign."
-                    : "View shows targets. Hold X/Y/B/RB to throw; hold longer for a bullet pass. Hold A/RT, pull with the left stick to set kick power, and release to kick. Press R3 to scramble with the left stick.";
+                    ? "Drag X/Y/A/B badges onto receiver heads. Hold a button to throw; hold longer for a bullet pass. RT kicks; R3 + left stick scrambles. View hides targets for menus."
+                    : "View shows receiver targets. A/B/X/Y navigate menus while targets are hidden. RT kicks; R3 + left stick scrambles.";
             }
 
             function getButton(pad, index) {
@@ -690,9 +669,9 @@
                 activeReceiverId = pressedSpec.id;
                 receiverPressedAt = time;
                 bulletCharged = false;
-                pressMouse();
                 var target = receiverTarget(pressedSpec, rect);
                 moveCursor(target.x, target.y, true);
+                pressMouse();
             }
 
             function updateKickCharge(held, rect) {
@@ -772,7 +751,7 @@
                 dispatchKey("ArrowUp", driveY < (heldKeys.ArrowUp ? -0.20 : -0.25));
                 dispatchKey("ArrowDown", driveY > (heldKeys.ArrowDown ? 0.20 : 0.25));
 
-                var clickHeld = getButton(gamepad, 0) || getButton(gamepad, 7);
+                var clickHeld = getButton(gamepad, 7) || (getButton(gamepad, 0) && !badgesVisible);
                 manualMouseHeld = clickHeld;
                 if (clickHeld) pressMouse();
                 else if (!activeReceiverId) releaseMouse();
@@ -799,6 +778,7 @@
             loadSettings();
             updateSensitivityDisplay();
             badgeSpecs.forEach(makeBadge);
+            setBadgesVisible(true);
             sensitivityInput.addEventListener("input", function() {
                 sensitivity = Number(sensitivityInput.value);
                 updateSensitivityDisplay();
