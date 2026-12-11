@@ -19,10 +19,11 @@ page. This is not a full gameplay, security, or real-hardware test.
 1. **Receiver controls were missing from the visible UI.** The controller
    follow-up now displays X/Y/B/RB badges when View is pressed, lets the player
    drag them, and saves validated canvas-relative positions. RT sends a
-   right-mouse-button pulse while aiming, then releases the throw. RB is a
-   receiver in pass mode and remains handoff outside it. A simulated gamepad
-   check verified the overlay, saved position, and right-click event sequence;
-   a physical-controller test is still needed.
+   right-mouse-button pulse held across game frames while aiming, then releases
+   the throw; RT also works during manual pass aiming. RB is a receiver in pass
+   mode and remains handoff outside it. Simulated gamepad checks cover the
+   overlay, button-to-target aiming, saved positions, and frame-held right
+   clicks; physical-controller testing is still needed.
 
 2. **The bridge depends on private GameMaker symbols.** It wraps `_c11`,
    `_I01`, `_AB1`, and reads `global._d01`. These references now live behind a

@@ -26,8 +26,10 @@ node --test tests/controller-smoke.test.js
 - **Left stick:** Move the on-screen cursor. **A:** Click/select.
 - **View:** Toggle receiver targets. Hold **X**, **Y**, **B**, or **RB** to aim
   at that target; release to lob, or press **RT** while holding to send the
-  game's right-click bullet-pass input. Drag the displayed targets to reposition
-  them; positions and stick sensitivity are saved in local storage.
+  game's right-click bullet-pass input. RT also maps to right-click while
+  manually aiming a pass. The simulated right-click is held across game frames
+  so Retro Bowl can detect it. Drag the displayed targets to reposition them;
+  positions and stick sensitivity are saved in local storage.
 - **RB outside receiver mode:** Hand off. **Right stick:** Run/juke. **X during
   a play:** Dive. Right-stick down is blocked from triggering a dive.
 - **D-pad:** Navigate menus. **R3 + left stick:** Scramble.
