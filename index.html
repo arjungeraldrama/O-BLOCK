@@ -284,66 +284,78 @@
             var sensitivityInput = document.getElementById("controller-sensitivity-input");
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
             var settingsKey = "retroBowlControllerSettings";
-            var receiverSpecs = [
+            var receivers = [
                 { id: "X", x: 0.30, y: 0.36, buttons: [2, 16] },
                 { id: "Y", x: 0.46, y: 0.27, buttons: [3, 17] },
                 { id: "A", x: 0.58, y: 0.43, buttons: [0] },
                 { id: "B", x: 0.73, y: 0.32, buttons: [1, 18] }
             ];
-            var runBackHandoffPoint = { x: 0.44, y: 0.53 };
-            var sensitivity = 1;
-            var receiverMode = false;
-            var gamepad = null;
-            var cursorX = 0;
-            var cursorY = 0;
-            var cursorInitialized = false;
-            var lastMoveX = -1;
-            var lastMoveY = -1;
-            var lastFrameTime = 0;
-            var previousView = false;
-            var mouseDown = false;
-            var manualMouseHeld = false;
-            var handoffActive = false;
-            var activeReceiverId = null;
-            var receiverPressedAt = 0;
-            var bulletCharged = false;
-            var bulletToggleExpiresAt = 0;
-            var windowFocused = true;
-            var heldKeys = {};
-            var nativeGamepadButtonCheck = window._c11;
-            var nativeGamepadButtonPressedCheck = window._I01;
+            var keyCodes = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 };
+            var state = {
+                sensitivity: 1,
+                receiverMode: false,
+                gamepad: null,
+                cursorX: 0,
+                cursorY: 0,
+                cursorReady: false,
+                lastMouseX: -1,
+                lastMouseY: -1,
+                lastFrameTime: 0,
+                viewWasPressed: false,
+                mouseDown: false,
+                manualMouseHeld: false,
+                handoffHeld: false,
+                handoffClickPending: false,
+                handoffReleaseNextFrame: false,
+                activeReceiver: null,
+                receiverPressedAt: 0,
+                bulletCharged: false,
+                bulletPassExpiresAt: 0,
+                focused: true,
+                heldKeys: Object.create(null)
+            };
 
-            if (typeof nativeGamepadButtonCheck === "function") {
-                window._c11 = function(padIndex, buttonIndex) {
-                    if (isReceiverButtonPressed(buttonIndex)) return 0;
-                    if ((buttonIndex === 32773 || buttonIndex === 32775) &&
-                        performance.now() <= bulletToggleExpiresAt) {
-                        bulletToggleExpiresAt = 0;
-                        return 1;
-                    }
-                    return nativeGamepadButtonCheck.apply(this, arguments);
-                };
-            } else {
-                console.warn("Retro Bowl bullet-pass input hook is unavailable.");
+            function getButton(pad, index) {
+                var button = pad && pad.buttons && pad.buttons[index];
+                return Boolean(button && (button.pressed || button.value > 0.5));
             }
 
-            if (typeof nativeGamepadButtonPressedCheck === "function") {
-                window._I01 = function(padIndex, buttonIndex) {
-                    if (isReceiverButtonPressed(buttonIndex)) return 0;
-                    return nativeGamepadButtonPressedCheck.apply(this, arguments);
-                };
-            } else {
-                console.warn("Retro Bowl gamepad press hook is unavailable.");
+            function getAxis(pad, index) {
+                var value = pad && pad.axes ? pad.axes[index] : 0;
+                return Number.isFinite(value) ? value : 0;
             }
 
-            function saveSettings() {
-                try {
-                    localStorage.setItem(settingsKey, JSON.stringify({
-                        sensitivity: sensitivity
-                    }));
-                } catch (error) {
-                    console.error("Could not save controller settings.", error);
-                    status.title = "Controller settings could not be saved in this browser.";
+            function isReceiverButtonPressed(buttonCode) {
+                var index = buttonCode - 32769;
+                return state.receiverMode && index >= 0 && index < 4 &&
+                    getButton(state.gamepad, index);
+            }
+
+            function installGameInputBridge() {
+                var readButton = window._c11;
+                var readPressedButton = window._I01;
+
+                if (typeof readButton === "function") {
+                    window._c11 = function(padIndex, buttonCode) {
+                        if (isReceiverButtonPressed(buttonCode)) return 0;
+                        if ((buttonCode === 32773 || buttonCode === 32775) &&
+                            performance.now() <= state.bulletPassExpiresAt) {
+                            state.bulletPassExpiresAt = 0;
+                            return 1;
+                        }
+                        return readButton.apply(this, arguments);
+                    };
+                } else {
+                    console.warn("Retro Bowl bullet-pass input hook is unavailable.");
+                }
+
+                if (typeof readPressedButton === "function") {
+                    window._I01 = function(padIndex, buttonCode) {
+                        if (isReceiverButtonPressed(buttonCode)) return 0;
+                        return readPressedButton.apply(this, arguments);
+                    };
+                } else {
+                    console.warn("Retro Bowl gamepad press hook is unavailable.");
                 }
             }
 
@@ -361,91 +373,85 @@
                 try {
                     var settings = JSON.parse(saved);
                     if (Number.isFinite(settings.sensitivity)) {
-                        sensitivity = Math.max(0.3, Math.min(2.5, settings.sensitivity));
+                        state.sensitivity = Math.max(0.3, Math.min(2.5, settings.sensitivity));
                     }
                 } catch (error) {
                     console.error("Saved controller settings are invalid.", error);
                 }
             }
 
+            function saveSettings() {
+                try {
+                    localStorage.setItem(settingsKey, JSON.stringify({
+                        sensitivity: state.sensitivity
+                    }));
+                } catch (error) {
+                    console.error("Could not save controller settings.", error);
+                    status.title = "Controller settings could not be saved in this browser.";
+                }
+            }
+
             function updateSensitivityDisplay() {
-                sensitivityInput.value = String(sensitivity);
-                sensitivityValue.value = sensitivity.toFixed(1);
-                sensitivityValue.textContent = sensitivity.toFixed(1);
+                sensitivityInput.value = String(state.sensitivity);
+                sensitivityValue.value = state.sensitivity.toFixed(1);
+                sensitivityValue.textContent = state.sensitivity.toFixed(1);
             }
 
             function setReceiverMode(enabled) {
-                receiverMode = enabled;
+                state.receiverMode = enabled;
                 document.getElementById("controller-hint").textContent = enabled
-                    ? "D-pad navigates menus. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB to hand off. View returns to menus."
-                    : "D-pad navigates menus; use A/B/X/Y to select. View enables receiver throws. Hold RB to hand off.";
-            }
-
-            function getButton(pad, index) {
-                var button = pad && pad.buttons && pad.buttons[index];
-                if (!button) return false;
-                return button.pressed === true || button.value > 0.5;
-            }
-
-            function isReceiverButtonPressed(buttonCode) {
-                var buttonIndex = buttonCode - 32769;
-                return receiverMode && buttonIndex >= 0 && buttonIndex < 4 &&
-                    getButton(gamepad, buttonIndex);
-            }
-
-            function getAxis(pad, index) {
-                var value = pad && pad.axes ? pad.axes[index] : 0;
-                return Number.isFinite(value) ? value : 0;
+                    ? "D-pad navigates menus. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB, aim with the left stick, then release to hand off."
+                    : "D-pad navigates menus; use A/B/X/Y to select. View enables receiver throws. Hold RB, aim at the running back, then release to hand off.";
             }
 
             function setStatus(pad) {
                 controllerRequired.classList.toggle("visible", !pad);
-                if (pad) {
-                    var isElite = /xbox|elite/i.test(pad.id || "");
-                    var controllerName = isElite ? "Xbox Elite" : "Controller";
-                    var mode = receiverMode ? "passes enabled" : "View: pass mode";
-                    status.textContent = controllerName + " connected · " + mode;
-                    status.title = pad.id || "Gamepad connected";
-                    status.classList.add("connected");
-                    cursor.style.display = "block";
-                } else {
+                if (!pad) {
                     status.textContent = navigator.getGamepads
                         ? "Controller disconnected"
                         : "Gamepad API unavailable";
                     status.title = "";
                     status.classList.remove("connected");
                     cursor.style.display = "none";
+                    return;
                 }
+
+                var controllerName = /xbox|elite/i.test(pad.id || "") ? "Xbox Elite" : "Controller";
+                status.textContent = controllerName + " connected · " +
+                    (state.receiverMode ? "passes enabled" : "View: pass mode");
+                status.title = pad.id || "Gamepad connected";
+                status.classList.add("connected");
+                cursor.style.display = "block";
             }
 
             function findGamepad() {
                 if (!navigator.getGamepads) return null;
                 var pads = navigator.getGamepads();
-                var first = null;
+                var firstConnected = null;
                 for (var i = 0; i < pads.length; i++) {
                     if (!pads[i] || !pads[i].connected) continue;
-                    if (!first) first = pads[i];
+                    if (!firstConnected) firstConnected = pads[i];
                     if (/xbox|elite/i.test(pads[i].id || "")) return pads[i];
                 }
-                return first;
+                return firstConnected;
             }
 
             function blockInputWithoutController(event) {
-                if (gamepad) return;
+                if (state.gamepad) return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
             }
 
-            function canvasPoint(clientX, clientY) {
+            function canvasPoint(x, y) {
                 var rect = canvas.getBoundingClientRect();
                 return {
-                    x: Math.max(rect.left, Math.min(rect.right, clientX)),
-                    y: Math.max(rect.top, Math.min(rect.bottom, clientY))
+                    x: Math.max(rect.left, Math.min(rect.right, x)),
+                    y: Math.max(rect.top, Math.min(rect.bottom, y))
                 };
             }
 
             function emitMouse(type, point) {
-                var buttons = type === "mousedown" || (type === "mousemove" && mouseDown) ? 1 : 0;
+                var buttons = type === "mousedown" || (type === "mousemove" && state.mouseDown) ? 1 : 0;
                 canvas.dispatchEvent(new MouseEvent(type, {
                     bubbles: true,
                     cancelable: true,
@@ -457,50 +463,47 @@
                 }));
             }
 
-            function moveCursor(clientX, clientY, forceEvent) {
-                var point = canvasPoint(clientX, clientY);
-                cursorX = point.x;
-                cursorY = point.y;
-                cursorInitialized = true;
-                cursor.style.left = cursorX + "px";
-                cursor.style.top = cursorY + "px";
-                if (forceEvent || Math.abs(cursorX - lastMoveX) > 0.5 || Math.abs(cursorY - lastMoveY) > 0.5) {
+            function moveCursor(x, y, forceEvent) {
+                var point = canvasPoint(x, y);
+                state.cursorX = point.x;
+                state.cursorY = point.y;
+                state.cursorReady = true;
+                cursor.style.left = point.x + "px";
+                cursor.style.top = point.y + "px";
+
+                if (forceEvent || Math.abs(point.x - state.lastMouseX) > 0.5 ||
+                    Math.abs(point.y - state.lastMouseY) > 0.5) {
                     emitMouse("mousemove", point);
-                    lastMoveX = cursorX;
-                    lastMoveY = cursorY;
+                    state.lastMouseX = point.x;
+                    state.lastMouseY = point.y;
                 }
             }
 
             function pressMouse() {
-                if (mouseDown || !cursorInitialized) return;
-                mouseDown = true;
-                emitMouse("mousedown", { x: cursorX, y: cursorY });
+                if (state.mouseDown || !state.cursorReady) return;
+                state.mouseDown = true;
+                emitMouse("mousedown", { x: state.cursorX, y: state.cursorY });
             }
 
             function releaseMouse() {
-                if (!mouseDown || !cursorInitialized) return;
-                mouseDown = false;
-                emitMouse("mouseup", { x: cursorX, y: cursorY });
+                if (!state.mouseDown || !state.cursorReady) return;
+                state.mouseDown = false;
+                var point = { x: state.cursorX, y: state.cursorY };
+                emitMouse("mouseup", point);
                 canvas.dispatchEvent(new MouseEvent("click", {
                     bubbles: true,
                     cancelable: true,
                     view: window,
                     button: 0,
                     buttons: 0,
-                    clientX: cursorX,
-                    clientY: cursorY
+                    clientX: point.x,
+                    clientY: point.y
                 }));
             }
 
             function dispatchKey(key, down) {
-                if (Boolean(heldKeys[key]) === down) return;
-                heldKeys[key] = down;
-                var keyCode = {
-                    ArrowUp: 38,
-                    ArrowDown: 40,
-                    ArrowLeft: 37,
-                    ArrowRight: 39
-                }[key];
+                if (Boolean(state.heldKeys[key]) === down) return;
+                state.heldKeys[key] = down;
                 var event = new KeyboardEvent(down ? "keydown" : "keyup", {
                     key: key,
                     code: key,
@@ -509,8 +512,8 @@
                     repeat: false
                 });
                 try {
-                    Object.defineProperty(event, "keyCode", { get: function() { return keyCode; } });
-                    Object.defineProperty(event, "which", { get: function() { return keyCode; } });
+                    Object.defineProperty(event, "keyCode", { get: function() { return keyCodes[key]; } });
+                    Object.defineProperty(event, "which", { get: function() { return keyCodes[key]; } });
                 } catch (error) {
                     console.error("Could not set legacy keyboard event codes.", error);
                 }
@@ -518,7 +521,7 @@
             }
 
             function releaseKeys() {
-                Object.keys(heldKeys).forEach(function(key) {
+                Object.keys(state.heldKeys).forEach(function(key) {
                     dispatchKey(key, false);
                 });
             }
@@ -527,174 +530,186 @@
                 var magnitude = Math.sqrt(x * x + y * y);
                 if (magnitude <= deadzone) return { x: 0, y: 0 };
                 var scaledMagnitude = Math.min(1, (magnitude - deadzone) / (1 - deadzone));
-                return {
-                    x: x / magnitude * scaledMagnitude,
-                    y: y / magnitude * scaledMagnitude
-                };
+                return { x: x / magnitude * scaledMagnitude, y: y / magnitude * scaledMagnitude };
             }
 
-            function receiverPoint(spec, rect) {
-                return canvasPoint(rect.left + spec.x * rect.width, rect.top + spec.y * rect.height);
+            function receiverPoint(receiver, rect) {
+                return canvasPoint(rect.left + receiver.x * rect.width, rect.top + receiver.y * rect.height);
             }
 
             function updateReceiverPass(time, rect) {
-                if (handoffActive) return;
-                var activeSpec = receiverSpecs.find(function(spec) {
-                    return spec.id === activeReceiverId;
+                if (state.handoffHeld || state.handoffClickPending || state.handoffReleaseNextFrame) return;
+
+                var active = receivers.find(function(receiver) {
+                    return receiver.id === state.activeReceiver;
                 });
-                if (activeSpec) {
-                    var stillHeld = activeSpec.buttons.some(function(index) {
-                        return getButton(gamepad, index);
+                if (active) {
+                    var stillHeld = active.buttons.some(function(index) {
+                        return getButton(state.gamepad, index);
                     });
                     if (!stillHeld) {
-                        if (!manualMouseHeld && !handoffActive) releaseMouse();
-                        activeReceiverId = null;
-                        bulletCharged = false;
+                        if (!state.manualMouseHeld) releaseMouse();
+                        state.activeReceiver = null;
+                        state.bulletCharged = false;
                         return;
                     }
 
-                    var target = receiverPoint(activeSpec, rect);
+                    var target = receiverPoint(active, rect);
                     moveCursor(target.x, target.y, false);
-                    if (!bulletCharged && time - receiverPressedAt >= 350) {
-                        bulletCharged = true;
-                        bulletToggleExpiresAt = performance.now() + 500;
+                    if (!state.bulletCharged && time - state.receiverPressedAt >= 350) {
+                        state.bulletCharged = true;
+                        state.bulletPassExpiresAt = performance.now() + 500;
                     }
-                    status.textContent = bulletCharged
-                        ? "Bullet pass ready · release " + activeSpec.id
-                        : "Hold " + activeSpec.id + " · release to throw";
+                    status.textContent = state.bulletCharged
+                        ? "Bullet pass ready · release " + active.id
+                        : "Hold " + active.id + " · release to throw";
                     return;
                 }
 
-                if (!receiverMode || handoffActive) return;
-                var pressedSpec = receiverSpecs.find(function(spec) {
-                    return spec.buttons.some(function(index) {
-                        return getButton(gamepad, index);
+                if (!state.receiverMode) return;
+                var pressed = receivers.find(function(receiver) {
+                    return receiver.buttons.some(function(index) {
+                        return getButton(state.gamepad, index);
                     });
                 });
-                if (!pressedSpec) return;
+                if (!pressed) return;
 
-                activeReceiverId = pressedSpec.id;
-                receiverPressedAt = time;
-                bulletCharged = false;
-                var target = receiverPoint(pressedSpec, rect);
+                state.activeReceiver = pressed.id;
+                state.receiverPressedAt = time;
+                state.bulletCharged = false;
+                var target = receiverPoint(pressed, rect);
                 moveCursor(target.x, target.y, true);
                 pressMouse();
             }
 
-            function updateHandoff(held, rect) {
-                if (held && !handoffActive) {
-                    handoffActive = true;
-                    var point = canvasPoint(
-                        rect.left + rect.width * runBackHandoffPoint.x,
-                        rect.top + rect.height * runBackHandoffPoint.y
-                    );
-                    moveCursor(point.x, point.y, true);
-                    pressMouse();
+            function updateHandoff(held) {
+                if (held && !state.handoffHeld) {
+                    state.handoffHeld = true;
+                    state.activeReceiver = null;
+                    state.bulletCharged = false;
+                } else if (!held && state.handoffHeld) {
+                    state.handoffHeld = false;
+                    state.handoffClickPending = true;
                 }
-                if (held) {
-                    status.textContent = "Handoff · release RB";
-                } else if (!held && handoffActive) {
-                    handoffActive = false;
-                    if (!manualMouseHeld && !activeReceiverId) releaseMouse();
+
+                if (held) status.textContent = "Aim at the running back · release RB";
+            }
+
+            function updateHandoffClick() {
+                if (state.handoffClickPending) {
+                    state.handoffClickPending = false;
+                    state.handoffReleaseNextFrame = true;
+                    pressMouse();
+                    status.textContent = "Handing off";
+                } else if (state.handoffReleaseNextFrame) {
+                    state.handoffReleaseNextFrame = false;
+                    if (!state.manualMouseHeld && !state.activeReceiver) releaseMouse();
                 }
             }
 
             function releaseAll() {
                 releaseKeys();
-                manualMouseHeld = false;
-                activeReceiverId = null;
-                handoffActive = false;
-                bulletCharged = false;
-                bulletToggleExpiresAt = 0;
+                state.manualMouseHeld = false;
+                state.activeReceiver = null;
+                state.handoffHeld = false;
+                state.handoffClickPending = false;
+                state.handoffReleaseNextFrame = false;
+                state.bulletCharged = false;
+                state.bulletPassExpiresAt = 0;
                 releaseMouse();
             }
 
             function updateController(time) {
-                var dt = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, 0.05) : 0;
-                lastFrameTime = time;
+                var dt = state.lastFrameTime
+                    ? Math.min((time - state.lastFrameTime) / 1000, 0.05)
+                    : 0;
+                state.lastFrameTime = time;
                 var pad = findGamepad();
 
-                if (pad !== gamepad) {
-                    if (gamepad && !pad) releaseAll();
-                    gamepad = pad;
-                    previousView = false;
+                if (pad !== state.gamepad) {
+                    if (state.gamepad && !pad) releaseAll();
+                    state.gamepad = pad;
+                    state.viewWasPressed = false;
                 }
-                setStatus(gamepad);
-                var rect = canvas.getBoundingClientRect();
+                setStatus(state.gamepad);
 
-                if (!gamepad || !windowFocused || document.hidden) {
-                    if (gamepad && (!windowFocused || document.hidden)) releaseAll();
+                if (!state.gamepad || !state.focused || document.hidden) {
+                    if (state.gamepad && (!state.focused || document.hidden)) releaseAll();
                     requestAnimationFrame(updateController);
                     return;
                 }
 
-                if (!cursorInitialized) {
+                var rect = canvas.getBoundingClientRect();
+                if (!state.cursorReady) {
                     moveCursor(rect.left + rect.width / 2, rect.top + rect.height / 2, true);
                 }
 
-                var left = applyDeadzone(getAxis(gamepad, 0), getAxis(gamepad, 1), 0.15);
-                var scrambleHeld = getButton(gamepad, 11);
+                var left = applyDeadzone(getAxis(state.gamepad, 0), getAxis(state.gamepad, 1), 0.15);
+                var scrambleHeld = getButton(state.gamepad, 11);
                 if (!scrambleHeld && dt > 0 && (left.x || left.y)) {
-                    moveCursor(cursorX + left.x * 700 * sensitivity * dt,
-                        cursorY + left.y * 700 * sensitivity * dt, false);
-                } else if (!scrambleHeld) {
-                    cursor.style.left = cursorX + "px";
-                    cursor.style.top = cursorY + "px";
+                    moveCursor(state.cursorX + left.x * 700 * state.sensitivity * dt,
+                        state.cursorY + left.y * 700 * state.sensitivity * dt, false);
                 }
 
-                var rightX = getAxis(gamepad, 2);
-                var rightY = getAxis(gamepad, 3);
-                var driveX = Math.abs(rightX) > 0.20 ? rightX : (scrambleHeld ? getAxis(gamepad, 0) : 0);
-                var driveY = Math.abs(rightY) > 0.20 ? rightY : (scrambleHeld ? getAxis(gamepad, 1) : 0);
-                dispatchKey("ArrowLeft", getButton(gamepad, 14) || driveX < (heldKeys.ArrowLeft ? -0.20 : -0.25));
-                dispatchKey("ArrowRight", getButton(gamepad, 15) || driveX > (heldKeys.ArrowRight ? 0.20 : 0.25));
-                dispatchKey("ArrowUp", getButton(gamepad, 12) || driveY < (heldKeys.ArrowUp ? -0.20 : -0.25));
-                dispatchKey("ArrowDown", getButton(gamepad, 13) || driveY > (heldKeys.ArrowDown ? 0.20 : 0.25));
+                var rightX = getAxis(state.gamepad, 2);
+                var rightY = getAxis(state.gamepad, 3);
+                var driveX = Math.abs(rightX) > 0.20 ? rightX : (scrambleHeld ? getAxis(state.gamepad, 0) : 0);
+                var driveY = Math.abs(rightY) > 0.20 ? rightY : (scrambleHeld ? getAxis(state.gamepad, 1) : 0);
+                dispatchKey("ArrowLeft", getButton(state.gamepad, 14) ||
+                    driveX < (state.heldKeys.ArrowLeft ? -0.20 : -0.25));
+                dispatchKey("ArrowRight", getButton(state.gamepad, 15) ||
+                    driveX > (state.heldKeys.ArrowRight ? 0.20 : 0.25));
+                dispatchKey("ArrowUp", getButton(state.gamepad, 12) ||
+                    driveY < (state.heldKeys.ArrowUp ? -0.20 : -0.25));
+                dispatchKey("ArrowDown", getButton(state.gamepad, 13) ||
+                    driveY > (state.heldKeys.ArrowDown ? 0.20 : 0.25));
 
-                var clickHeld = getButton(gamepad, 0) && !receiverMode;
-                manualMouseHeld = clickHeld;
+                var viewPressed = getButton(state.gamepad, 8);
+                if (viewPressed && !state.viewWasPressed) setReceiverMode(!state.receiverMode);
+                state.viewWasPressed = viewPressed;
+
+                updateHandoff(getButton(state.gamepad, 5));
+                var clickHeld = getButton(state.gamepad, 0) && !state.receiverMode && !state.handoffHeld;
+                state.manualMouseHeld = clickHeld;
                 if (clickHeld) pressMouse();
-                else if (!activeReceiverId && !handoffActive) releaseMouse();
+                else if (!state.activeReceiver && !state.handoffHeld &&
+                    !state.handoffClickPending && !state.handoffReleaseNextFrame) releaseMouse();
 
-                var viewPressed = getButton(gamepad, 8);
-                if (viewPressed && !previousView) setReceiverMode(!receiverMode);
-                previousView = viewPressed;
-
-                updateHandoff(getButton(gamepad, 5), rect);
+                updateHandoffClick();
                 updateReceiverPass(time, rect);
-                if (!activeReceiverId && !handoffActive && scrambleHeld) {
-                    status.textContent = /xbox|elite/i.test(gamepad.id || "")
+                if (!state.activeReceiver && !state.handoffHeld && scrambleHeld) {
+                    status.textContent = /xbox|elite/i.test(state.gamepad.id || "")
                         ? "Xbox Elite connected · QB scramble"
                         : "Controller connected · QB scramble";
                 }
-
                 requestAnimationFrame(updateController);
             }
 
+            installGameInputBridge();
             loadSettings();
             updateSensitivityDisplay();
             setReceiverMode(false);
             sensitivityInput.addEventListener("input", function() {
-                sensitivity = Number(sensitivityInput.value);
+                state.sensitivity = Number(sensitivityInput.value);
                 updateSensitivityDisplay();
                 saveSettings();
             });
             window.addEventListener("gamepadconnected", function() {
-                gamepad = null;
+                state.gamepad = null;
             });
             window.addEventListener("gamepaddisconnected", function(event) {
-                if (!gamepad || event.gamepad.index === gamepad.index) {
-                    gamepad = null;
+                if (!state.gamepad || event.gamepad.index === state.gamepad.index) {
+                    state.gamepad = null;
                     releaseAll();
                     setStatus(null);
                 }
             });
             window.addEventListener("blur", function() {
-                windowFocused = false;
+                state.focused = false;
                 releaseAll();
             });
             window.addEventListener("focus", function() {
-                windowFocused = true;
+                state.focused = true;
             });
             document.addEventListener("visibilitychange", function() {
                 if (document.hidden) releaseAll();
