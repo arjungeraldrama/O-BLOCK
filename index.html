@@ -336,6 +336,11 @@
                 return Number.isFinite(value) ? value : 0;
             }
 
+            function hasActiveBall() {
+                var ballInstance = window.global && window.global._d01;
+                return Number.isFinite(ballInstance) && ballInstance >= 0;
+            }
+
             function isReceiverButtonPressed(buttonCode) {
                 var index = buttonCode - 32769;
                 return state.receiverMode && receivers.some(function(receiver) {
@@ -345,9 +350,8 @@
             }
 
             function isDiveButtonPressed(buttonCode) {
-                var ballInstance = window.global && window.global._d01;
                 return buttonCode === 32771 && !state.receiverMode &&
-                    Number.isFinite(ballInstance) && ballInstance >= 0 &&
+                    hasActiveBall() &&
                     getButton(state.gamepad, 2);
             }
 
@@ -359,6 +363,7 @@
             function installGameInputBridge() {
                 var readButton = window._c11;
                 var readPressedButton = window._I01;
+                var readAxis = window._AB1;
 
                 if (typeof readButton === "function") {
                     window._c11 = function(padIndex, buttonCode) {
@@ -382,6 +387,16 @@
                     };
                 } else {
                     console.warn("Retro Bowl gamepad press hook is unavailable.");
+                }
+
+                if (typeof readAxis === "function") {
+                    window._AB1 = function(padIndex, axisCode) {
+                        var value = readAxis.apply(this, arguments);
+                        if (axisCode === 32788 && value > 0 && hasActiveBall()) return 0;
+                        return value;
+                    };
+                } else {
+                    console.warn("Retro Bowl gamepad axis hook is unavailable.");
                 }
             }
 
