@@ -12,8 +12,14 @@
         <title>Retro Bowl</title>
 
         <style>
+            html, body {
+              width: 100%;
+              height: 100%;
+              min-height: 100%;
+              overflow: hidden;
+            }
             body {
-              background: #888;
+              background: #000;
               color:#cccccc;
               margin: 0px;
               padding: 0px;
@@ -68,8 +74,8 @@
             #controller-hud {
                 position: fixed;
                 z-index: 31;
-                bottom: 12px;
-                right: 12px;
+                bottom: max(12px, env(safe-area-inset-bottom));
+                right: max(12px, env(safe-area-inset-right));
                 display: grid;
                 gap: 7px;
                 justify-items: end;
@@ -118,6 +124,16 @@
                 pointer-events: auto;
             }
             #controller-audio[hidden] { display: none; }
+            #controller-fullscreen {
+                padding: 7px 10px;
+                border: 1px solid rgba(255,255,255,.2);
+                border-radius: 999px;
+                background: rgba(15, 22, 28, .88);
+                color: #fff;
+                cursor: pointer;
+                pointer-events: auto;
+            }
+            #controller-fullscreen[hidden] { display: none; }
             #controller-sensitivity {
                 display: flex;
                 align-items: center;
@@ -243,6 +259,23 @@
                 margin-bottom: 6px;
                 font-size: 19px;
             }
+            @media (min-width: 1600px) and (min-height: 900px) {
+                #controller-hud {
+                    font-size: 14px;
+                    gap: 9px;
+                }
+                #controller-status,
+                #controller-audio,
+                #controller-fullscreen,
+                #controller-settings summary {
+                    padding: 9px 13px;
+                }
+                .receiver-badge {
+                    width: 48px;
+                    height: 48px;
+                    font-size: 17px;
+                }
+            }
         </style>
     </head>
 
@@ -261,6 +294,7 @@
             <div id="controller-status">Controller disconnected</div>
             <div id="controller-compatibility" role="alert" hidden></div>
             <button id="controller-audio" type="button" hidden>Enable game audio</button>
+            <button id="controller-fullscreen" type="button" aria-pressed="false">Enter fullscreen</button>
             <details id="controller-settings">
                 <summary>Controller settings</summary>
                 <label id="controller-sensitivity">
@@ -329,6 +363,7 @@
             var status = document.getElementById("controller-status");
             var compatibilityWarning = document.getElementById("controller-compatibility");
             var audioButton = document.getElementById("controller-audio");
+            var fullscreenButton = document.getElementById("controller-fullscreen");
             var controllerRequired = document.getElementById("controller-required");
             var sensitivityInput = document.getElementById("controller-sensitivity-input");
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
@@ -444,6 +479,32 @@
             function updateAudioButton() {
                 var audioContext = window.g_WebAudioContext;
                 audioButton.hidden = !audioContext || audioContext.state !== "suspended";
+            }
+
+            function updateFullscreenButton() {
+                var active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                fullscreenButton.textContent = active ? "Exit fullscreen" : "Enter fullscreen";
+                fullscreenButton.setAttribute("aria-pressed", String(active));
+            }
+
+            function toggleFullscreen() {
+                var active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                var target = document.documentElement;
+                var action = active
+                    ? (document.exitFullscreen || document.webkitExitFullscreen)
+                    : target && (target.requestFullscreen || target.webkitRequestFullscreen);
+                if (typeof action !== "function") return;
+
+                var owner = active ? document : target;
+                try {
+                    Promise.resolve(action.call(owner)).then(updateFullscreenButton, function(error) {
+                        console.error("Could not change fullscreen mode.", error);
+                        fullscreenButton.title = "Fullscreen could not be changed in this browser.";
+                    });
+                } catch (error) {
+                    console.error("Could not change fullscreen mode.", error);
+                    fullscreenButton.title = "Fullscreen could not be changed in this browser.";
+                }
             }
 
             function installGameInputBridge() {
@@ -922,6 +983,15 @@
 
             installGameInputBridge();
             audioButton.addEventListener("click", resumeGameAudio);
+            fullscreenButton.hidden = !document.documentElement ||
+                (typeof document.documentElement.requestFullscreen !== "function" &&
+                    typeof document.documentElement.webkitRequestFullscreen !== "function") ||
+                (typeof document.exitFullscreen !== "function" &&
+                    typeof document.webkitExitFullscreen !== "function");
+            fullscreenButton.addEventListener("click", toggleFullscreen);
+            document.addEventListener("fullscreenchange", updateFullscreenButton);
+            document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
+            updateFullscreenButton();
             window.addEventListener("pointerdown", function(event) {
                 if (event.isTrusted) resumeGameAudio();
             }, true);

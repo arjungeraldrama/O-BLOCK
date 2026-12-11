@@ -91,6 +91,7 @@ function createHarness({ pad = null, savedSettings = null, missingHook = null } 
         "controller-status",
         "controller-compatibility",
         "controller-audio",
+        "controller-fullscreen",
         "controller-required",
         "controller-sensitivity-input",
         "controller-sensitivity-value",
@@ -115,11 +116,23 @@ function createHarness({ pad = null, savedSettings = null, missingHook = null } 
 
     const document = {
         hidden: false,
+        fullscreenElement: null,
         getElementById: (id) => elements.get(id),
         createElement: (tag) => new FakeElement(tag),
         addEventListener(type, listener) {
             (documentListeners[type] ||= []).push(listener);
         }
+    };
+    document.documentElement = new FakeElement("html");
+    document.documentElement.requestFullscreen = () => {
+        document.fullscreenElement = document.documentElement;
+        (documentListeners.fullscreenchange || []).forEach((listener) => listener());
+        return Promise.resolve();
+    };
+    document.exitFullscreen = () => {
+        document.fullscreenElement = null;
+        (documentListeners.fullscreenchange || []).forEach((listener) => listener());
+        return Promise.resolve();
     };
     const navigator = {
         getGamepads: () => currentPad ? [currentPad] : []
@@ -204,6 +217,23 @@ function createHarness({ pad = null, savedSettings = null, missingHook = null } 
         }
     };
 }
+
+test("fullscreen control enters and exits fullscreen", async () => {
+    const harness = createHarness();
+    const button = harness.elements.get("controller-fullscreen");
+    assert.equal(button.hidden, false);
+    assert.equal(button.textContent, "Enter fullscreen");
+
+    button.dispatchEvent({ type: "click" });
+    await Promise.resolve();
+    assert.equal(button.textContent, "Exit fullscreen");
+    assert.equal(button.attributes["aria-pressed"], "true");
+
+    button.dispatchEvent({ type: "click" });
+    await Promise.resolve();
+    assert.equal(button.textContent, "Enter fullscreen");
+    assert.equal(button.attributes["aria-pressed"], "false");
+});
 
 test("View shows draggable receiver targets and RT sends a right-click bullet pass", () => {
     const harness = createHarness();
