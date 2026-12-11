@@ -228,7 +228,7 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">View toggles receiver controls. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB at the snap to hand off. RT kicks; R3 + left stick scrambles.</div>
+                <div id="controller-hint">D-pad navigates menus. View toggles receiver controls. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB to hand off. RT kicks; R3 + left stick scrambles.</div>
             </details>
         </div>
         <div id="controller-cursor" aria-hidden="true"></div>
@@ -385,8 +385,8 @@
             function setReceiverMode(enabled) {
                 receiverMode = enabled;
                 document.getElementById("controller-hint").textContent = enabled
-                    ? "Receiver controls on: hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB at the snap to hand off. View returns to menus."
-                    : "Receiver controls off: use A/B/X/Y for menus. Press View to enable receiver throws and RB handoffs.";
+                    ? "D-pad navigates menus. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB to hand off. View returns to menus."
+                    : "D-pad navigates menus; use A/B/X/Y to select. View enables receiver throws. Hold RB to hand off.";
             }
 
             function getButton(pad, index) {
@@ -677,10 +677,10 @@
                 var rightY = getAxis(gamepad, 3);
                 var driveX = Math.abs(rightX) > 0.20 ? rightX : (scrambleHeld ? getAxis(gamepad, 0) : 0);
                 var driveY = Math.abs(rightY) > 0.20 ? rightY : (scrambleHeld ? getAxis(gamepad, 1) : 0);
-                dispatchKey("ArrowLeft", driveX < (heldKeys.ArrowLeft ? -0.20 : -0.25));
-                dispatchKey("ArrowRight", driveX > (heldKeys.ArrowRight ? 0.20 : 0.25));
-                dispatchKey("ArrowUp", driveY < (heldKeys.ArrowUp ? -0.20 : -0.25));
-                dispatchKey("ArrowDown", driveY > (heldKeys.ArrowDown ? 0.20 : 0.25));
+                dispatchKey("ArrowLeft", getButton(gamepad, 14) || driveX < (heldKeys.ArrowLeft ? -0.20 : -0.25));
+                dispatchKey("ArrowRight", getButton(gamepad, 15) || driveX > (heldKeys.ArrowRight ? 0.20 : 0.25));
+                dispatchKey("ArrowUp", getButton(gamepad, 12) || driveY < (heldKeys.ArrowUp ? -0.20 : -0.25));
+                dispatchKey("ArrowDown", getButton(gamepad, 13) || driveY > (heldKeys.ArrowDown ? 0.20 : 0.25));
 
                 var clickHeld = getButton(gamepad, 7) || (getButton(gamepad, 0) && !receiverMode);
                 manualMouseHeld = clickHeld;
@@ -692,7 +692,7 @@
                 if (viewPressed && !previousView) setReceiverMode(!receiverMode);
                 previousView = viewPressed;
 
-                updateHandoff(receiverMode && getButton(gamepad, 5), rect);
+                updateHandoff(getButton(gamepad, 5), rect);
                 updateReceiverPass(time, rect);
                 if (!activeReceiverId && !kickCharging && scrambleHeld) {
                     status.textContent = /xbox|elite/i.test(gamepad.id || "")
