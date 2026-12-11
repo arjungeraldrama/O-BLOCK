@@ -1,0 +1,277 @@
+:root {
+    color-scheme: dark;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #101820;
+    color: #f5f7fa;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #game {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+}
+
+body { background: #101820; }
+
+#game {
+    position: relative;
+    isolation: isolate;
+}
+
+#viewport {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(ellipse at 50% 46%, rgba(56, 83, 91, .3), transparent 58%),
+        linear-gradient(180deg, #1d2a35 0%, #111b22 100%);
+}
+
+#viewport canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.broadcast {
+    position: absolute;
+    z-index: 2;
+    top: clamp(14px, 3vh, 30px);
+    left: 50%;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    transform: translateX(-50%);
+}
+
+.scorebug {
+    display: grid;
+    grid-template-columns: 102px 186px 102px;
+    min-height: 76px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 9px;
+    background: rgba(10, 16, 22, .9);
+    box-shadow: 0 10px 28px rgba(0,0,0,.32);
+    backdrop-filter: blur(12px);
+}
+
+.team-block {
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 8px;
+    padding: 8px;
+}
+
+.team-away { background: linear-gradient(135deg, #172c4a, #1f4777); }
+.team-home { background: linear-gradient(135deg, #7a291d, #a23c24); }
+
+.team-abbr {
+    color: rgba(255,255,255,.75);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .12em;
+}
+
+.team-block strong {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.game-clock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+
+.league-mark {
+    color: #85d4be;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: .2em;
+}
+
+.game-clock strong {
+    font-variant-numeric: tabular-nums;
+    font-size: 19px;
+    letter-spacing: .04em;
+}
+
+.game-clock > span:last-child {
+    color: #a7b3bd;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    white-space: nowrap;
+}
+
+.connection-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 13px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 999px;
+    background: rgba(10, 16, 22, .82);
+    color: #d3d9df;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 8px 22px rgba(0,0,0,.25);
+    backdrop-filter: blur(12px);
+}
+
+.connection-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #e57468;
+    box-shadow: 0 0 9px rgba(229,116,104,.45);
+}
+
+.connection-pill.connected .connection-dot {
+    background: #67dda8;
+    box-shadow: 0 0 10px rgba(103,221,168,.65);
+}
+
+.play-call {
+    position: absolute;
+    z-index: 2;
+    top: 125px;
+    left: clamp(18px, 4vw, 58px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: rgba(255,255,255,.72);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-shadow: 0 2px 6px #000;
+}
+
+.play-call strong {
+    color: #fff;
+    font-size: 11px;
+}
+
+.play-icon { color: #82dbb4; }
+
+.receiver-hud {
+    position: absolute;
+    z-index: 2;
+    top: 126px;
+    right: clamp(18px, 4vw, 58px);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    opacity: .8;
+    pointer-events: none;
+}
+
+.receiver-hud span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(255,255,255,.8);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .1em;
+    text-shadow: 0 2px 6px #000;
+}
+
+.receiver-hud b {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border: 1px solid rgba(255,255,255,.8);
+    border-radius: 50%;
+    background: #168bd2;
+    color: #fff;
+    font-size: 10px;
+    letter-spacing: 0;
+}
+
+.receiver-hud span[data-receiver="Y"] b { background: #d8a31c; }
+.receiver-hud span[data-receiver="B"] b { background: #d84444; }
+.receiver-hud span[data-receiver="RB"] b { background: #329c5a; }
+
+.receiver-hud span.active b {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: 0 0 14px rgba(255,255,255,.8);
+}
+
+.controls-hint {
+    position: absolute;
+    z-index: 2;
+    right: 50%;
+    bottom: clamp(14px, 3vh, 28px);
+    display: flex;
+    gap: clamp(10px, 2vw, 25px);
+    padding: 11px 16px;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 8px;
+    background: rgba(10,16,22,.75);
+    color: #aebac4;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    white-space: nowrap;
+    transform: translateX(50%);
+    backdrop-filter: blur(10px);
+}
+
+kbd {
+    padding: 3px 5px;
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: 4px;
+    background: rgba(255,255,255,.1);
+    color: #fff;
+    font: inherit;
+}
+
+.loading {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #101820;
+    color: #b6c4ce;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: .2em;
+    transition: opacity .4s ease;
+}
+
+.loading.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (max-width: 760px) {
+    .broadcast { width: calc(100% - 24px); justify-content: center; gap: 7px; }
+    .scorebug { grid-template-columns: 70px minmax(126px, 1fr) 70px; flex: 1; }
+    .connection-pill { padding: 10px; font-size: 0; }
+    .connection-dot { width: 10px; height: 10px; }
+    .play-call { top: 105px; }
+    .receiver-hud { top: 100px; gap: 5px; }
+    .receiver-hud span { font-size: 0; }
+    .receiver-hud b { width: 25px; height: 25px; }
+    .controls-hint {
+        width: calc(100% - 24px);
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        font-size: 8px;
+    }
+}
