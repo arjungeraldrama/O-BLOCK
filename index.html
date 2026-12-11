@@ -234,7 +234,7 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">D-pad navigates menus. View toggles receiver controls. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB to hand off. R3 + left stick scrambles.</div>
+                <div id="controller-hint">D-pad navigates menus. View toggles receiver controls. Hold X/Y/A/B to aim; release to lob, or press RT then release for a bullet pass. Hold RB to hand off. R3 + left stick scrambles.</div>
             </details>
         </div>
         <div id="controller-cursor" aria-hidden="true"></div>
@@ -320,7 +320,6 @@
                 handoffClickPending: false,
                 handoffReleaseNextFrame: false,
                 activeReceiver: null,
-                receiverPressedAt: 0,
                 bulletCharged: false,
                 bulletPassExpiresAt: 0,
                 focused: true,
@@ -337,6 +336,11 @@
                 return Number.isFinite(value) ? value : 0;
             }
 
+            function hasActiveBall() {
+                var ballInstance = window.global && window.global._d01;
+                return Number.isFinite(ballInstance) && ballInstance >= 0;
+            }
+
             function isReceiverButtonPressed(buttonCode) {
                 var index = buttonCode - 32769;
                 return state.receiverMode && receivers.some(function(receiver) {
@@ -346,9 +350,8 @@
             }
 
             function isDiveButtonPressed(buttonCode) {
-                var ballInstance = window.global && window.global._d01;
                 return buttonCode === 32771 && !state.receiverMode &&
-                    Number.isFinite(ballInstance) && ballInstance >= 0 &&
+                    hasActiveBall() &&
                     getButton(state.gamepad, 2);
             }
 
@@ -360,14 +363,14 @@
             function installGameInputBridge() {
                 var readButton = window._c11;
                 var readPressedButton = window._I01;
+                var readAxis = window._AB1;
 
                 if (typeof readButton === "function") {
                     window._c11 = function(padIndex, buttonCode) {
                         if (isReceiverButtonPressed(buttonCode) ||
                             isDiveButtonPressed(buttonCode)) return 0;
-                        if ((buttonCode === 32773 || buttonCode === 32775) &&
+                        if (buttonCode === 32776 &&
                             performance.now() <= state.bulletPassExpiresAt) {
-                            state.bulletPassExpiresAt = 0;
                             return 1;
                         }
                         return readButton.apply(this, arguments);
@@ -384,6 +387,16 @@
                     };
                 } else {
                     console.warn("Retro Bowl gamepad press hook is unavailable.");
+                }
+
+                if (typeof readAxis === "function") {
+                    window._AB1 = function(padIndex, axisCode) {
+                        var value = readAxis.apply(this, arguments);
+                        if (axisCode === 32788 && value > 0 && hasActiveBall()) return 0;
+                        return value;
+                    };
+                } else {
+                    console.warn("Retro Bowl gamepad axis hook is unavailable.");
                 }
             }
 
@@ -428,7 +441,7 @@
             function setReceiverMode(enabled) {
                 state.receiverMode = enabled;
                 document.getElementById("controller-hint").textContent = enabled
-                    ? "D-pad navigates menus. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB, aim with the left stick, then release to hand off."
+                    ? "D-pad navigates menus. Hold X/Y/A/B to aim; release to lob, or press RT then release for a bullet pass. Hold RB, aim with the left stick, then release to hand off."
                     : "D-pad navigates menus; use A/B/X/Y to select. View enables receiver throws. Hold RB, aim at the running back, then release to hand off.";
             }
 
@@ -585,7 +598,7 @@
                 return canvasPoint(rect.left + receiver.x * rect.width, rect.top + receiver.y * rect.height);
             }
 
-            function updateReceiverPass(time, rect) {
+            function updateReceiverPass(rect) {
                 if (state.handoffHeld || state.handoffClickPending || state.handoffReleaseNextFrame) return;
 
                 var active = receivers.find(function(receiver) {
@@ -598,19 +611,21 @@
                     if (!stillHeld) {
                         if (!state.manualMouseHeld) releaseMouse();
                         state.activeReceiver = null;
+                        if (!state.bulletCharged) state.bulletPassExpiresAt = 0;
                         state.bulletCharged = false;
                         return;
                     }
 
                     var target = receiverPoint(active, rect);
                     moveCursor(target.x, target.y, false);
-                    if (!state.bulletCharged && time - state.receiverPressedAt >= 350) {
+                    if (!state.bulletCharged && getButton(state.gamepad, 7)) {
                         state.bulletCharged = true;
                         state.bulletPassExpiresAt = performance.now() + 500;
+                        releaseMouse();
                     }
                     status.textContent = state.bulletCharged
-                        ? "Bullet pass ready · release " + active.id
-                        : "Hold " + active.id + " · release to throw";
+                        ? "Bullet pass thrown · release " + active.id
+                        : "Hold " + active.id + " · release to lob";
                     return;
                 }
 
@@ -623,8 +638,8 @@
                 if (!pressed) return;
 
                 state.activeReceiver = pressed.id;
-                state.receiverPressedAt = time;
                 state.bulletCharged = false;
+                state.bulletPassExpiresAt = 0;
                 var target = receiverPoint(pressed, rect);
                 moveCursor(target.x, target.y, true);
                 pressMouse();
@@ -635,6 +650,7 @@
                     state.handoffHeld = true;
                     state.activeReceiver = null;
                     state.bulletCharged = false;
+                    state.bulletPassExpiresAt = 0;
                 } else if (!held && state.handoffHeld) {
                     state.handoffHeld = false;
                     state.handoffClickPending = true;
@@ -727,7 +743,7 @@
                     !state.handoffClickPending && !state.handoffReleaseNextFrame) releaseMouse();
 
                 updateHandoffClick();
-                updateReceiverPass(time, rect);
+                updateReceiverPass(rect);
                 if (!state.activeReceiver && !state.handoffHeld && scrambleHeld) {
                     status.textContent = /xbox|elite/i.test(state.gamepad.id || "")
                         ? "Xbox Elite connected · QB scramble"
