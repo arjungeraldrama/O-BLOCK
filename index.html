@@ -181,6 +181,31 @@
                 width: 2px;
                 height: 28px;
             }
+            #receiver-overlay {
+                position: fixed;
+                z-index: 16;
+                inset: 0;
+                display: none;
+                pointer-events: none;
+            }
+            #receiver-overlay.visible { display: block; }
+            .receiver-badge {
+                position: fixed;
+                width: 42px;
+                height: 42px;
+                padding: 0;
+                border: 2px solid #fff;
+                border-radius: 50%;
+                background: rgba(15, 22, 28, .9);
+                box-shadow: 0 2px 8px rgba(0,0,0,.55);
+                color: #fff;
+                font: bold 15px Arial, sans-serif;
+                transform: translate(-50%, -50%);
+                pointer-events: auto;
+                touch-action: none;
+                cursor: grab;
+            }
+            .receiver-badge:active { cursor: grabbing; }
             #controller-required {
                 position: fixed;
                 z-index: 30;
@@ -234,10 +259,11 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">D-pad navigates menus. View toggles receiver controls. Hold X/Y/A/B to aim; release to lob, or press RT then release for a bullet pass. Hold RB to hand off. R3 + left stick scrambles.</div>
+                <div id="controller-hint">D-pad navigates menus. Press View to show X/Y/B/RB receiver targets; hold a target to aim, release to lob, or press RT for a bullet pass. Drag targets to move them. RB hands off when receiver mode is off. R3 + left stick scrambles.</div>
             </details>
         </div>
         <div id="controller-cursor" aria-hidden="true"></div>
+        <div id="receiver-overlay" aria-hidden="true"></div>
         <div id="controller-required" class="visible" role="status" aria-live="polite">
             <div id="controller-required-message">
                 <strong>Controller required</strong>
@@ -290,17 +316,19 @@
 
             var canvas = document.getElementById("canvas");
             var cursor = document.getElementById("controller-cursor");
+            var receiverOverlay = document.getElementById("receiver-overlay");
             var status = document.getElementById("controller-status");
             var audioButton = document.getElementById("controller-audio");
             var controllerRequired = document.getElementById("controller-required");
             var sensitivityInput = document.getElementById("controller-sensitivity-input");
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
             var settingsKey = "retroBowlControllerSettings";
+            var receiverElements = Object.create(null);
             var receivers = [
                 { id: "X", x: 0.30, y: 0.36, buttons: [2, 16] },
                 { id: "Y", x: 0.46, y: 0.27, buttons: [3, 17] },
-                { id: "A", x: 0.58, y: 0.43, buttons: [0] },
-                { id: "B", x: 0.73, y: 0.32, buttons: [1, 18] }
+                { id: "B", x: 0.73, y: 0.32, buttons: [1, 18] },
+                { id: "RB", x: 0.58, y: 0.43, buttons: [5] }
             ];
             var keyCodes = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 };
             var state = {
@@ -321,7 +349,6 @@
                 handoffReleaseNextFrame: false,
                 activeReceiver: null,
                 bulletCharged: false,
-                bulletPassExpiresAt: 0,
                 focused: true,
                 heldKeys: Object.create(null)
             };
@@ -369,10 +396,6 @@
                     window._c11 = function(padIndex, buttonCode) {
                         if (isReceiverButtonPressed(buttonCode) ||
                             isDiveButtonPressed(buttonCode)) return 0;
-                        if (buttonCode === 32776 &&
-                            performance.now() <= state.bulletPassExpiresAt) {
-                            return 1;
-                        }
                         return readButton.apply(this, arguments);
                     };
                 } else {
@@ -416,6 +439,21 @@
                     if (Number.isFinite(settings.sensitivity)) {
                         state.sensitivity = Math.max(0.3, Math.min(2.5, settings.sensitivity));
                     }
+                    if (Array.isArray(settings.receivers)) {
+                        settings.receivers.forEach(function(savedReceiver) {
+                            if (!savedReceiver || typeof savedReceiver.id !== "string") return;
+                            var receiver = receivers.find(function(candidate) {
+                                return candidate.id === savedReceiver.id;
+                            });
+                            if (!receiver) return;
+                            if (Number.isFinite(savedReceiver.x)) {
+                                receiver.x = Math.max(0.04, Math.min(0.96, savedReceiver.x));
+                            }
+                            if (Number.isFinite(savedReceiver.y)) {
+                                receiver.y = Math.max(0.04, Math.min(0.96, savedReceiver.y));
+                            }
+                        });
+                    }
                 } catch (error) {
                     console.error("Saved controller settings are invalid.", error);
                 }
@@ -424,7 +462,10 @@
             function saveSettings() {
                 try {
                     localStorage.setItem(settingsKey, JSON.stringify({
-                        sensitivity: state.sensitivity
+                        sensitivity: state.sensitivity,
+                        receivers: receivers.map(function(receiver) {
+                            return { id: receiver.id, x: receiver.x, y: receiver.y };
+                        })
                     }));
                 } catch (error) {
                     console.error("Could not save controller settings.", error);
@@ -440,9 +481,20 @@
 
             function setReceiverMode(enabled) {
                 state.receiverMode = enabled;
+                if (enabled && state.handoffHeld) {
+                    state.handoffHeld = false;
+                    state.handoffClickPending = false;
+                    state.handoffReleaseNextFrame = false;
+                }
+                if (!enabled && state.activeReceiver) {
+                    state.activeReceiver = null;
+                    state.bulletCharged = false;
+                    releaseMouse();
+                }
                 document.getElementById("controller-hint").textContent = enabled
-                    ? "D-pad navigates menus. Hold X/Y/A/B to aim; release to lob, or press RT then release for a bullet pass. Hold RB, aim with the left stick, then release to hand off."
-                    : "D-pad navigates menus; use A/B/X/Y to select. View enables receiver throws. Hold RB, aim at the running back, then release to hand off.";
+                    ? "Hold X/Y/B/RB to aim. Release to lob or press RT for a bullet pass. Drag badges to move them; RB is a receiver in this mode."
+                    : "D-pad navigates menus. Press View to show receiver targets. Hold RB, aim at the running back, then release to hand off.";
+                renderReceiverBadges();
             }
 
             function setStatus(pad) {
@@ -511,13 +563,16 @@
                 };
             }
 
-            function emitMouse(type, point) {
-                var buttons = type === "mousedown" || (type === "mousemove" && state.mouseDown) ? 1 : 0;
+            function emitMouse(type, point, button) {
+                button = typeof button === "number" ? button : 0;
+                var buttons = button === 2
+                    ? (type === "mousedown" ? (state.mouseDown ? 3 : 2) : (state.mouseDown ? 1 : 0))
+                    : (type === "mousedown" || (type === "mousemove" && state.mouseDown) ? 1 : 0);
                 canvas.dispatchEvent(new MouseEvent(type, {
                     bubbles: true,
                     cancelable: true,
                     view: window,
-                    button: 0,
+                    button: button,
                     buttons: buttons,
                     clientX: point.x,
                     clientY: point.y
@@ -598,6 +653,67 @@
                 return canvasPoint(rect.left + receiver.x * rect.width, rect.top + receiver.y * rect.height);
             }
 
+            function renderReceiverBadges() {
+                var rect = canvas.getBoundingClientRect();
+                var visible = state.receiverMode && Boolean(state.gamepad) && rect.width > 0 && rect.height > 0;
+                receiverOverlay.classList.toggle("visible", visible);
+                receiverOverlay.setAttribute("aria-hidden", String(!visible));
+                receivers.forEach(function(receiver) {
+                    var badge = receiverElements[receiver.id];
+                    if (!badge) return;
+                    var point = receiverPoint(receiver, rect);
+                    badge.style.left = point.x + "px";
+                    badge.style.top = point.y + "px";
+                });
+            }
+
+            function createReceiverBadges() {
+                receivers.forEach(function(receiver) {
+                    var badge = document.createElement("button");
+                    badge.type = "button";
+                    badge.className = "receiver-badge";
+                    badge.textContent = receiver.id;
+                    badge.setAttribute("aria-label", "Receiver " + receiver.id + " target; drag to move");
+                    receiverElements[receiver.id] = badge;
+                    receiverOverlay.appendChild(badge);
+
+                    badge.addEventListener("pointerdown", function(event) {
+                        if (event.button !== 0) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        badge.setPointerCapture(event.pointerId);
+                        receiver.dragging = true;
+                    });
+                    badge.addEventListener("pointermove", function(event) {
+                        if (!receiver.dragging) return;
+                        var rect = canvas.getBoundingClientRect();
+                        if (!rect.width || !rect.height) return;
+                        receiver.x = Math.max(0.04, Math.min(0.96, (event.clientX - rect.left) / rect.width));
+                        receiver.y = Math.max(0.04, Math.min(0.96, (event.clientY - rect.top) / rect.height));
+                        renderReceiverBadges();
+                    });
+                    badge.addEventListener("pointerup", function(event) {
+                        if (!receiver.dragging) return;
+                        receiver.dragging = false;
+                        if (badge.hasPointerCapture(event.pointerId)) badge.releasePointerCapture(event.pointerId);
+                        saveSettings();
+                    });
+                    badge.addEventListener("pointercancel", function() {
+                        receiver.dragging = false;
+                        saveSettings();
+                    });
+                });
+            }
+
+            function throwBulletPass() {
+                if (state.bulletCharged) return;
+                state.bulletCharged = true;
+                var point = { x: state.cursorX, y: state.cursorY };
+                emitMouse("mousedown", point, 2);
+                emitMouse("mouseup", point, 2);
+                releaseMouse();
+            }
+
             function updateReceiverPass(rect) {
                 if (state.handoffHeld || state.handoffClickPending || state.handoffReleaseNextFrame) return;
 
@@ -611,7 +727,6 @@
                     if (!stillHeld) {
                         if (!state.manualMouseHeld) releaseMouse();
                         state.activeReceiver = null;
-                        if (!state.bulletCharged) state.bulletPassExpiresAt = 0;
                         state.bulletCharged = false;
                         return;
                     }
@@ -619,9 +734,7 @@
                     var target = receiverPoint(active, rect);
                     moveCursor(target.x, target.y, false);
                     if (!state.bulletCharged && getButton(state.gamepad, 7)) {
-                        state.bulletCharged = true;
-                        state.bulletPassExpiresAt = performance.now() + 500;
-                        releaseMouse();
+                        throwBulletPass();
                     }
                     status.textContent = state.bulletCharged
                         ? "Bullet pass thrown · release " + active.id
@@ -639,7 +752,6 @@
 
                 state.activeReceiver = pressed.id;
                 state.bulletCharged = false;
-                state.bulletPassExpiresAt = 0;
                 var target = receiverPoint(pressed, rect);
                 moveCursor(target.x, target.y, true);
                 pressMouse();
@@ -650,7 +762,6 @@
                     state.handoffHeld = true;
                     state.activeReceiver = null;
                     state.bulletCharged = false;
-                    state.bulletPassExpiresAt = 0;
                 } else if (!held && state.handoffHeld) {
                     state.handoffHeld = false;
                     state.handoffClickPending = true;
@@ -679,7 +790,6 @@
                 state.handoffClickPending = false;
                 state.handoffReleaseNextFrame = false;
                 state.bulletCharged = false;
-                state.bulletPassExpiresAt = 0;
                 releaseMouse();
             }
 
@@ -696,6 +806,7 @@
                     state.viewWasPressed = false;
                 }
                 setStatus(state.gamepad);
+                renderReceiverBadges();
 
                 if (!state.gamepad || !state.focused || document.hidden) {
                     if (state.gamepad && (!state.focused || document.hidden)) releaseAll();
@@ -735,7 +846,7 @@
                 if (viewPressed && !state.viewWasPressed) setReceiverMode(!state.receiverMode);
                 state.viewWasPressed = viewPressed;
 
-                updateHandoff(getButton(state.gamepad, 5));
+                updateHandoff(!state.receiverMode && getButton(state.gamepad, 5));
                 var clickHeld = getButton(state.gamepad, 0) && !state.receiverMode && !state.handoffHeld;
                 state.manualMouseHeld = clickHeld;
                 if (clickHeld) pressMouse();
@@ -760,6 +871,7 @@
             }, true);
             loadSettings();
             updateSensitivityDisplay();
+            createReceiverBadges();
             setReceiverMode(false);
             updateAudioButton();
             sensitivityInput.addEventListener("input", function() {
