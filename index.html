@@ -184,6 +184,35 @@
                 width: 2px;
                 height: 28px;
             }
+            #controller-required {
+                position: fixed;
+                z-index: 30;
+                inset: 0;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 24px;
+                box-sizing: border-box;
+                background: rgba(8, 12, 16, .86);
+                color: #fff;
+                font: 16px/1.5 Arial, sans-serif;
+                text-align: center;
+                pointer-events: auto;
+            }
+            #controller-required.visible { display: flex; }
+            #controller-required-message {
+                max-width: 360px;
+                padding: 22px 26px;
+                border: 1px solid rgba(255,255,255,.2);
+                border-radius: 12px;
+                background: #182129;
+                box-shadow: 0 8px 30px rgba(0,0,0,.45);
+            }
+            #controller-required-message strong {
+                display: block;
+                margin-bottom: 6px;
+                font-size: 19px;
+            }
         </style>
     </head>
 
@@ -209,6 +238,12 @@
         </div>
         <div id="controller-overlay" aria-label="Draggable receiver passing badges"></div>
         <div id="controller-cursor" aria-hidden="true"></div>
+        <div id="controller-required" class="visible" role="status" aria-live="polite">
+            <div id="controller-required-message">
+                <strong>Controller required</strong>
+                Connect a gamepad to play Retro Bowl.
+            </div>
+        </div>
 
 <script>(function() {
     function fin(ok) {
@@ -257,6 +292,7 @@
             var overlay = document.getElementById("controller-overlay");
             var cursor = document.getElementById("controller-cursor");
             var status = document.getElementById("controller-status");
+            var controllerRequired = document.getElementById("controller-required");
             var sensitivityInput = document.getElementById("controller-sensitivity-input");
             var sensitivityValue = document.getElementById("controller-sensitivity-value");
             var settingsKey = "retroBowlControllerSettings";
@@ -418,6 +454,7 @@
             }
 
             function setStatus(pad) {
+                controllerRequired.classList.toggle("visible", !pad);
                 if (pad) {
                     var isElite = /xbox|elite/i.test(pad.id || "");
                     status.textContent = isElite ? "Xbox Elite connected" : "Controller connected";
@@ -444,6 +481,12 @@
                     if (/xbox|elite/i.test(pads[i].id || "")) return pads[i];
                 }
                 return first;
+            }
+
+            function blockInputWithoutController(event) {
+                if (gamepad) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
             }
 
             function canvasPoint(clientX, clientY) {
@@ -664,6 +707,12 @@
             });
             document.addEventListener("visibilitychange", function() {
                 if (document.hidden) releaseAll();
+            });
+            window.addEventListener("keydown", blockInputWithoutController, true);
+            window.addEventListener("keyup", blockInputWithoutController, true);
+            ["mousedown", "mouseup", "mousemove", "click", "dblclick", "wheel", "contextmenu",
+                "touchstart", "touchmove", "touchend"].forEach(function(type) {
+                canvas.addEventListener(type, blockInputWithoutController, true);
             });
             requestAnimationFrame(updateController);
         })();
