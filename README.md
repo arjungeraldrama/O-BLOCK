@@ -15,6 +15,10 @@ python3 -m http.server 8000
 ```
 
 Open `http://localhost:8000/` in a browser. Connect a gamepad before playing.
+For XREAL One, connect the glasses as a 1920x1080 external display and select
+**Enter fullscreen** to hide browser chrome. The game keeps its native 16:9
+canvas scaling, and the controller HUD and receiver targets are enlarged on
+Full HD displays; no XREAL-specific browser API is required.
 For controller regressions, use Node.js 16 or newer:
 
 ```sh
