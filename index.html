@@ -152,11 +152,6 @@
                 transform: translate(-50%, -50%);
                 pointer-events: none;
             }
-            #controller-cursor.kick-charging {
-                background: conic-gradient(#69d391 var(--kick-charge), transparent var(--kick-charge));
-                outline: 3px solid rgba(105,211,145,.65);
-                outline-offset: 4px;
-            }
             #controller-cursor::before,
             #controller-cursor::after {
                 content: "";
@@ -228,7 +223,7 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">D-pad navigates menus. View toggles receiver controls. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB to hand off. RT kicks; R3 + left stick scrambles.</div>
+                <div id="controller-hint">D-pad navigates menus. View toggles receiver controls. Hold X/Y/A/B to throw; hold longer for a bullet pass. Hold RB to hand off. R3 + left stick scrambles.</div>
             </details>
         </div>
         <div id="controller-cursor" aria-hidden="true"></div>
@@ -309,9 +304,6 @@
             var mouseDown = false;
             var manualMouseHeld = false;
             var handoffActive = false;
-            var kickCharging = false;
-            var kickStartX = 0;
-            var kickStartY = 0;
             var activeReceiverId = null;
             var receiverPressedAt = 0;
             var bulletCharged = false;
@@ -607,32 +599,9 @@
                 }
             }
 
-            function updateKickCharge(held, rect) {
-                if (held && !kickCharging) {
-                    kickCharging = true;
-                    kickStartX = cursorX;
-                    kickStartY = cursorY;
-                } else if (!held && kickCharging) {
-                    kickCharging = false;
-                    cursor.classList.remove("kick-charging");
-                    cursor.style.removeProperty("--kick-charge");
-                }
-
-                if (kickCharging) {
-                    var maxPull = Math.max(1, Math.min(rect.width, rect.height) * 0.21);
-                    var pull = Math.hypot(cursorX - kickStartX, cursorY - kickStartY);
-                    var charge = Math.min(1, pull / maxPull);
-                    cursor.classList.add("kick-charging");
-                    cursor.style.setProperty("--kick-charge", (charge * 100) + "%");
-                }
-            }
-
             function releaseAll() {
                 releaseKeys();
                 manualMouseHeld = false;
-                kickCharging = false;
-                cursor.classList.remove("kick-charging");
-                cursor.style.removeProperty("--kick-charge");
                 activeReceiverId = null;
                 handoffActive = false;
                 bulletCharged = false;
@@ -682,11 +651,10 @@
                 dispatchKey("ArrowUp", getButton(gamepad, 12) || driveY < (heldKeys.ArrowUp ? -0.20 : -0.25));
                 dispatchKey("ArrowDown", getButton(gamepad, 13) || driveY > (heldKeys.ArrowDown ? 0.20 : 0.25));
 
-                var clickHeld = getButton(gamepad, 7) || (getButton(gamepad, 0) && !receiverMode);
+                var clickHeld = getButton(gamepad, 0) && !receiverMode;
                 manualMouseHeld = clickHeld;
                 if (clickHeld) pressMouse();
                 else if (!activeReceiverId && !handoffActive) releaseMouse();
-                updateKickCharge(clickHeld, rect);
 
                 var viewPressed = getButton(gamepad, 8);
                 if (viewPressed && !previousView) setReceiverMode(!receiverMode);
@@ -694,14 +662,10 @@
 
                 updateHandoff(getButton(gamepad, 5), rect);
                 updateReceiverPass(time, rect);
-                if (!activeReceiverId && !kickCharging && scrambleHeld) {
+                if (!activeReceiverId && !handoffActive && scrambleHeld) {
                     status.textContent = /xbox|elite/i.test(gamepad.id || "")
                         ? "Xbox Elite connected · QB scramble"
                         : "Controller connected · QB scramble";
-                } else if (!activeReceiverId && kickCharging) {
-                    status.textContent = /xbox|elite/i.test(gamepad.id || "")
-                        ? "Xbox Elite connected · pull for kick power, release to kick"
-                        : "Controller connected · pull for kick power, release to kick";
                 }
 
                 requestAnimationFrame(updateController);
