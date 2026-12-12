@@ -35,8 +35,19 @@ controller code working, and report a safe, reviewable next step.
    authorized organization member commit, if the required GitHub account and
    signing credentials are available. Verify its author, committer, signature,
    and GitHub attribution. Do not change old commits to manufacture this test.
+   For the requested identity, the expected author is
+   `ARJUN-GERALD-RAMACHANDRAN <arjun@ramachandran.xyz>`. Use that identity only
+   when the email is verified for the account or bot that is actually making
+   the commit. Preserve the existing commit message and all co-author trailers
+   when amending an eligible, unmerged commit. For a merged commit, do not
+   rewrite it just to test identity; use a new, meaningful change on a separate
+   branch instead.
 5. If credentials or permissions are missing, provide commands for the owner
-   to run locally. Never attempt to bypass signing or branch-protection policy.
+   to run locally. Confirm the final commit with
+   `git show -s --format='%an <%ae>%n%cn <%ce>%n%B' HEAD` and, when signed,
+   `git verify-commit HEAD`. If the signing service rejects the requested
+   identity, stop and report that blocker; never bypass signing or
+   branch-protection policy.
 6. Run relevant repository tests if code is touched. Prefer making no code
    changes for this history/identity task.
 
