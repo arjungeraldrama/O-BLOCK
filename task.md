@@ -1,10 +1,11 @@
-# Agent task: contributor history and organization commit identity
+# Agent task: organization-authored commits and PRs
 
 ## Goal
 
-Investigate the 12 historical commits currently attributed to `piplup7575` and
-the repository's organization commit identity. Keep the existing game and
-controller code working, and report a safe, reviewable next step.
+Use the repository owner's authorized organization identity for future commits
+and pull requests when that identity is available. Keep the existing game and
+controller code working. Explain any platform-enforced identity limits rather
+than claiming or fabricating organization authorship.
 
 ## Hard boundaries
 
@@ -12,48 +13,47 @@ controller code working, and report a safe, reviewable next step.
 - Do **not** edit the shipped Retro Bowl runtime as part of this task.
 - Do **not** claim that the organization or its members authored commits that
   were originally made by someone else.
-- Do **not** force-push `main`, delete branches, or rewrite published history
-  without a backup, an explicit final confirmation from the repository owner,
-  and a clear migration plan for open PRs and existing clones.
+- Do **not** rewrite published history or force-push `main` as a way to make
+  old commits appear organization-authored.
 - Never ask the user to paste a private signing key or token into an issue,
   PR, prompt, or repository file.
 
 ## Work
 
-1. Inspect the live default-branch history and verify which commits are
-   attributed to `piplup7575`; do not rely on cached contributor counts.
-2. Explain that GitHub's contributor list is derived from commit attribution:
-   an ordinary PR cannot remove a person from it.
-3. If the owner still requests removing that listing, propose an auditable
-   history-redaction plan. Any redaction must not transfer authorship to the
-   organization or another person. Preserve commit contents, messages, and
-   dates where possible, create a recoverable backup, account for every
-   rewritten descendant commit, and obtain confirmation before force-pushing.
-   If safe redaction cannot be done with available permissions, stop and
-   explain the exact blocker instead of claiming success.
-4. Separately test a **new, clearly identified** organization-owned bot or
-   authorized organization member commit, if the required GitHub account and
-   signing credentials are available. Verify its author, committer, signature,
-   and GitHub attribution. Do not change old commits to manufacture this test.
-   For the requested identity, the expected author is
-   `ARJUN-GERALD-RAMACHANDRAN <arjun@ramachandran.xyz>`. Use that identity only
-   when the email is verified for the account or bot that is actually making
-   the commit. Preserve the existing commit message and all co-author trailers
-   when amending an eligible, unmerged commit. For a merged commit, do not
-   rewrite it just to test identity; use a new, meaningful change on a separate
-   branch instead.
-5. If credentials or permissions are missing, provide commands for the owner
-   to run locally. Confirm the final commit with
-   `git show -s --format='%an <%ae>%n%cn <%ce>%n%B' HEAD` and, when signed,
-   `git verify-commit HEAD`. If the signing service rejects the requested
-   identity, stop and report that blocker; never bypass signing or
-   branch-protection policy.
-6. Run relevant repository tests if code is touched. Prefer making no code
-   changes for this history/identity task.
+1. Set the intended Git author defaults to
+   `ARJUN-GERALD-RAMACHANDRAN <arjun@ramachandran.xyz>` in the appropriate
+   Git config scope. Prefer repo-local config for a repo-only change; use
+   `git config --global` only when the owner explicitly requests it. Confirm
+   the email is verified on the GitHub account that will author the commits.
+2. Before committing, inspect `git var GIT_AUTHOR_IDENT`,
+   `git var GIT_COMMITTER_IDENT`, and any `GIT_AUTHOR_*` /
+   `GIT_COMMITTER_*` environment overrides. Environment values can supersede
+   Git config. Do not claim a config change fixed attribution unless the
+   resolved identities and resulting signed commit confirm it.
+3. Check which GitHub account `gh auth status` reports. Git config controls
+   commit metadata, not the account that authenticates a commit signature or
+   opens a PR. Open the PR from the requested organization-owned account or
+   authorized organization bot only when the session is actually
+   authenticated as that identity and has repository access. Do not try to
+   impersonate an organization through `user.name`, email, or PR text.
+4. For a meaningful new change, verify the commit's author, committer, and
+   signature with
+   `git show -s --format='%an <%ae>%n%cn <%ce>%n%B' HEAD` and
+   `git verify-commit HEAD` when signed. Verify the PR's actual `author` field
+   after opening it. Keep all existing co-author trailers accurate.
+5. If the environment injects a different identity, the signing service
+   rejects the organization identity, or the GitHub account lacks access,
+   stop without bypassing those controls. Report the exact mismatch and give
+   the owner safe setup steps for an organization-authorized account or bot.
+6. Do not amend merged commits merely to change their author. A new PR must
+   contain a meaningful change; do not create an empty PR just to test
+   identity. Run relevant repository tests if code is touched, and prefer
+   documentation-only or no code changes for identity setup.
 
 ## Completion report
 
-Report the verified contributor commits, whether the proposed redaction is
-safe and authorized, the result of the separate organization-identity test,
-any PR/clone migration impact, and all actions not performed. Be explicit
-about whether any remote history was actually rewritten.
+Report configured and resolved Git identities, the authenticated GitHub
+account, the actual commit author/committer/signature and PR author, and any
+environment or permission blocker. Clearly say whether work was opened under
+the organization-owned repository and whether the PR itself was opened by the
+organization-authorized account. Do not imply those are the same thing.
