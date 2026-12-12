@@ -44,7 +44,9 @@ than claiming or fabricating organization authorship.
    the requested author name/email, but the verified email maps to the GitHub
    account that owns it; the PR is opened by `github-actions[bot]`. This checks
    Actions attribution and is not proof that the organization itself is a
-   GitHub commit author.
+   GitHub commit author. Repository settings must allow Actions to create
+   pull requests; if this is disabled, report the setting blocker rather than
+   substituting a personal access token.
 5. For a meaningful new change, verify the commit's author, committer, and
    signature with
    `git show -s --format='%an <%ae>%n%cn <%ce>%n%B' HEAD` and
