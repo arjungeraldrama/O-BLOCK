@@ -92,6 +92,15 @@
                 box-shadow: 0 2px 8px rgba(0,0,0,.3);
                 white-space: nowrap;
             }
+            #offline-status {
+                padding: 7px 10px;
+                border: 1px solid rgba(105,211,145,.35);
+                border-radius: 999px;
+                background: rgba(15, 22, 28, .88);
+                color: #b7f0ca;
+                white-space: nowrap;
+            }
+            #offline-status[hidden] { display: none; }
             #controller-status::before {
                 content: "";
                 display: inline-block;
@@ -292,6 +301,7 @@
 
         <div id="controller-hud" aria-live="polite">
             <div id="controller-status">Controller disconnected</div>
+            <div id="offline-status" role="status" hidden></div>
             <div id="controller-compatibility" role="alert" hidden></div>
             <button id="controller-audio" type="button" hidden>Enable game audio</button>
             <button id="controller-fullscreen" type="button" aria-pressed="false">Enter fullscreen</button>
@@ -302,7 +312,7 @@
                     <input id="controller-sensitivity-input" type="range" min="0.3" max="2.5" step="0.1" value="1" />
                     <output id="controller-sensitivity-value" for="controller-sensitivity-input">1.0</output>
                 </label>
-                <div id="controller-hint">D-pad navigates menus. Press View to show X/Y/B/RB receiver targets; hold a target to aim, release to lob, or press RT for a bullet pass. Drag targets to move them. RB hands off when receiver mode is off. R3 + left stick scrambles.</div>
+                <div id="controller-hint">D-pad navigates menus. Press View to show X/Y/B/RB receiver targets; hold a target to aim, release to lob, or press RT for a bullet pass. Drag targets to move them. RB hands off when receiver mode is off. X dives during a play; R3 + left stick scrambles.</div>
             </details>
         </div>
         <div id="controller-cursor" aria-hidden="true"></div>
@@ -356,6 +366,30 @@
         <script>
         (function() {
             "use strict";
+            if (!("serviceWorker" in navigator)) return;
+
+            var offlineStatus = document.getElementById("offline-status");
+            offlineStatus.hidden = false;
+            offlineStatus.textContent = "Preparing offline game…";
+            navigator.serviceWorker.register("./service-worker.js")
+                .then(function() {
+                    return navigator.serviceWorker.ready;
+                })
+                .then(function() {
+                    offlineStatus.textContent = "Offline game ready";
+                    offlineStatus.title = "The game and its local assets are available offline.";
+                })
+                .catch(function(error) {
+                    console.error("Could not prepare the game for offline use.", error);
+                    offlineStatus.textContent = "Offline setup failed";
+                    offlineStatus.title = "Open this game online over HTTPS once, then try again.";
+                });
+        })();
+        </script>
+
+        <script>
+        (function() {
+            "use strict";
 
             var canvas = document.getElementById("canvas");
             var cursor = document.getElementById("controller-cursor");
@@ -392,6 +426,9 @@
                 handoffHeld: false,
                 handoffClickPending: false,
                 handoffReleaseNextFrame: false,
+                screenPassWasPressed: false,
+                screenPassClickPending: false,
+                screenPassReleaseNextFrame: false,
                 activeReceiver: null,
                 bulletCharged: false,
                 bulletRightMouseHeld: false,
@@ -447,7 +484,10 @@
                         if (typeof readAxis === "function") {
                             window._AB1 = function(padIndex, axisCode) {
                                 var value = readAxis.apply(this, arguments);
-                                if (axisCode === 32788 && value > 0 && controls.hasActiveBall()) return 0;
+                                if (axisCode === 32788 && controls.hasActiveBall()) {
+                                    if (controls.isDiveButtonPressed(32771)) return 1;
+                                    if (value > 0) return 0;
+                                }
                                 return value;
                             };
                         }
@@ -590,7 +630,7 @@
                 }
                 document.getElementById("controller-hint").textContent = enabled
                     ? "Hold X/Y/B/RB to aim. Release to lob or press RT for a bullet pass. Drag badges to move them; RB is a receiver in this mode."
-                    : "D-pad navigates menus. Press View to show receiver targets. Hold RB, aim at the running back, then release to hand off.";
+                    : "D-pad navigates menus. Press View to show receiver targets. Aim at a receiver and press LT for a screen pass; press X to dive, or hold RB to aim at the running back and release to hand off.";
                 renderReceiverBadges();
             }
 
@@ -895,6 +935,28 @@
                 }
             }
 
+            function updateScreenPass(pressed) {
+                if (pressed && !state.screenPassWasPressed && !state.receiverMode &&
+                    !state.handoffHeld && !state.handoffClickPending &&
+                    !state.handoffReleaseNextFrame && !state.manualMouseHeld &&
+                    !state.bulletRightMouseHeld && !state.activeReceiver && hasActiveBall()) {
+                    state.screenPassClickPending = true;
+                }
+                state.screenPassWasPressed = pressed;
+            }
+
+            function updateScreenPassClick() {
+                if (state.screenPassClickPending) {
+                    state.screenPassClickPending = false;
+                    state.screenPassReleaseNextFrame = true;
+                    pressMouse();
+                    status.textContent = "Screen pass";
+                } else if (state.screenPassReleaseNextFrame) {
+                    state.screenPassReleaseNextFrame = false;
+                    if (!state.manualMouseHeld && !state.activeReceiver) releaseMouse();
+                }
+            }
+
             function releaseAll() {
                 releaseKeys();
                 state.manualMouseHeld = false;
@@ -902,6 +964,9 @@
                 state.handoffHeld = false;
                 state.handoffClickPending = false;
                 state.handoffReleaseNextFrame = false;
+                state.screenPassWasPressed = false;
+                state.screenPassClickPending = false;
+                state.screenPassReleaseNextFrame = false;
                 state.bulletCharged = false;
                 finishBulletPass(true);
                 state.rtWasPressed = false;
@@ -955,8 +1020,7 @@
                 dispatchKey("ArrowUp", getButton(state.gamepad, 12) ||
                     driveY < (state.heldKeys.ArrowUp ? -0.20 : -0.25));
                 dispatchKey("ArrowDown", getButton(state.gamepad, 13) ||
-                    (!rightStickDown && driveY > (state.heldKeys.ArrowDown ? 0.20 : 0.25)) ||
-                    isDiveButtonPressed(32771));
+                    (!rightStickDown && driveY > (state.heldKeys.ArrowDown ? 0.20 : 0.25)));
 
                 var viewPressed = getButton(state.gamepad, 8);
                 if (viewPressed && !state.viewWasPressed) setReceiverMode(!state.receiverMode);
@@ -965,11 +1029,14 @@
                 updateHandoff(!state.receiverMode && getButton(state.gamepad, 5));
                 var clickHeld = getButton(state.gamepad, 0) && !state.receiverMode && !state.handoffHeld;
                 state.manualMouseHeld = clickHeld;
+                updateScreenPass(getButton(state.gamepad, 6));
                 if (clickHeld) pressMouse();
                 else if (!state.activeReceiver && !state.handoffHeld &&
-                    !state.handoffClickPending && !state.handoffReleaseNextFrame) releaseMouse();
+                    !state.handoffClickPending && !state.handoffReleaseNextFrame &&
+                    !state.screenPassClickPending && !state.screenPassReleaseNextFrame) releaseMouse();
 
                 updateHandoffClick();
+                updateScreenPassClick();
                 updateReceiverPass(rect);
                 updateBulletTrigger();
                 if (!state.activeReceiver && !state.handoffHeld && scrambleHeld) {
