@@ -302,7 +302,43 @@ test("RT maps to a frame-held right click during manual pass aiming", () => {
     assert.ok(harness.canvasEvents.some((event) => event.type === "mouseup" && event.button === 2));
 });
 
-test("RB hands off outside receiver mode and X dives without right-stick down input", () => {
+test("LT sends a screen pass at the aimed cursor position only during an active play", () => {
+    const harness = createHarness();
+    harness.frame();
+    harness.setAxis(0, 0.6);
+    harness.frame(100);
+    harness.setAxis(0, 0);
+    harness.frame();
+    const cursor = harness.elements.get("controller-cursor");
+    const targetX = Number.parseFloat(cursor.style.left);
+    const targetY = Number.parseFloat(cursor.style.top);
+
+    harness.setButton(6, true);
+    harness.frame();
+    assert.ok(harness.canvasEvents.some((event) =>
+        event.type === "mousedown" && event.button === 0 &&
+        event.clientX === targetX && event.clientY === targetY));
+    harness.frame();
+    assert.ok(harness.canvasEvents.some((event) =>
+        event.type === "mouseup" && event.button === 0 &&
+        event.clientX === targetX && event.clientY === targetY));
+    assert.ok(harness.canvasEvents.some((event) =>
+        event.type === "click" && event.clientX === targetX && event.clientY === targetY));
+
+    const clicksBeforeInactivePlay = harness.canvasEvents.filter((event) => event.type === "click").length;
+    harness.setButton(6, false);
+    harness.context.global._d01 = -1;
+    harness.frame();
+    harness.setButton(6, true);
+    harness.frame();
+    harness.frame();
+    assert.equal(
+        harness.canvasEvents.filter((event) => event.type === "click").length,
+        clicksBeforeInactivePlay
+    );
+});
+
+test("RB hands off, X maps to the dive axis, and right-stick movement does not dive", () => {
     const harness = createHarness();
     const keyEvents = [];
     harness.context.addEventListener("keydown", (event) => keyEvents.push(event.key));
@@ -322,9 +358,17 @@ test("RB hands off outside receiver mode and X dives without right-stick down in
     assert.equal(harness.context._AB1(0, 32788), 0);
     assert.equal(keyEvents.includes("ArrowDown"), false);
 
+    harness.setButton(11, true);
+    harness.frame();
+    assert.equal(keyEvents.includes("ArrowDown"), false);
+    harness.setButton(11, false);
+    harness.setAxis(3, 0);
     harness.setButton(2, true);
     harness.frame();
-    assert.equal(keyEvents.includes("ArrowDown"), true);
+    assert.equal(harness.context._AB1(0, 32788), 1);
+    assert.equal(harness.context._c11(0, 32771), 0);
+    assert.equal(harness.context._I01(0, 32771), 0);
+    assert.equal(keyEvents.includes("ArrowDown"), false);
 });
 
 test("missing GameMaker input hooks produce a visible compatibility warning", () => {

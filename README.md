@@ -22,12 +22,30 @@ Full HD displays; no XREAL-specific browser API is required.
 For controller regressions, use Node.js 16 or newer:
 
 ```sh
-node --test tests/controller-smoke.test.js
+node --test tests/*.test.js
 ```
+
+## Offline play and saves
+
+Open the game online once and wait for **Offline game ready** in the controller
+HUD. The service worker preloads the local game runtime, graphics, sounds, and
+data files (about 14 MB). After that first download, open the same site again
+while offline. Offline caching requires HTTPS, or `localhost` during local
+development.
+
+Campaign progress continues to use the game's built-in autosave and browser
+save system; the offline cache stores game files separately and does not
+replace campaign data. Saves stay in that browser and site origin, so they do
+not automatically sync to another device or a different URL. Avoid private
+browsing and clearing the site's data if you want to keep progress. Offline
+setup notices appear in the page HUD and do not rely on browser push
+notifications.
 
 ## Controller controls
 
 - **Left stick:** Move the on-screen cursor. **A:** Click/select.
+- **LT during an active play:** Send a screen pass at the cursor. Aim near the
+  receiver first; the pass is sent as a quick click at that position.
 - **View:** Toggle receiver targets. Hold **X**, **Y**, **B**, or **RB** to aim
   at that target; release to lob, or press **RT** while holding to send the
   game's right-click bullet-pass input. RT also maps to right-click while
