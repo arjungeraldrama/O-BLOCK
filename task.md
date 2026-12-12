@@ -36,16 +36,27 @@ than claiming or fabricating organization authorship.
    authorized organization bot only when the session is actually
    authenticated as that identity and has repository access. Do not try to
    impersonate an organization through `user.name`, email, or PR text.
-4. For a meaningful new change, verify the commit's author, committer, and
+4. For an Actions-based identity check, use
+   `.github/workflows/organization-identity-check.yml`. It is manually
+   triggered with `workflow_dispatch`, uses the least permissions it needs,
+   records a unique report, and opens a reviewable PR with `GITHUB_TOKEN`.
+   Do not trigger automatic README commits on every push. The workflow sets
+   the requested author name/email, but the verified email maps to the GitHub
+   account that owns it; the PR is opened by `github-actions[bot]`. This checks
+   Actions attribution and is not proof that the organization itself is a
+   GitHub commit author. Repository settings must allow Actions to create
+   pull requests; if this is disabled, report the setting blocker rather than
+   substituting a personal access token.
+5. For a meaningful new change, verify the commit's author, committer, and
    signature with
    `git show -s --format='%an <%ae>%n%cn <%ce>%n%B' HEAD` and
    `git verify-commit HEAD` when signed. Verify the PR's actual `author` field
    after opening it. Keep all existing co-author trailers accurate.
-5. If the environment injects a different identity, the signing service
+6. If the environment injects a different identity, the signing service
    rejects the organization identity, or the GitHub account lacks access,
    stop without bypassing those controls. Report the exact mismatch and give
    the owner safe setup steps for an organization-authorized account or bot.
-6. Do not amend merged commits merely to change their author. A new PR must
+7. Do not amend merged commits merely to change their author. A new PR must
    contain a meaningful change; do not create an empty PR just to test
    identity. Run relevant repository tests if code is touched, and prefer
    documentation-only or no code changes for identity setup.
